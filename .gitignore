@@ -1,0 +1,22 @@
+# Madorin 运行时状态（工具内部数据，不入库）
+.madorin/
+
+# 构建产物
+bin/
+obj/
+*.obj
+*.pdb
+*.exe
+*.dll
+
+# 本地输出/临时产物
+outputs/
+temp/
+logs/
+*.user
+*.suo
+.vs/
+
+# 系统文件
+.DS_Store
+Thumbs.db

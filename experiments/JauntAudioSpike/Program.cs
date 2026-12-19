@@ -1,0 +1,10 @@
+﻿using Jaunt;
+var path = Environment.GetEnvironmentVariable("FRAME") ?? "provider.mjs";
+var engine = new JsEngine();
+var bytes = new byte[] { 0, 1, 127, 128, 254, 255 };
+var resolver = new JsDictionaryModuleResolver();
+resolver.AddBytes("frame", bytes);
+var instance = engine.LoadModule(JsCompiler.CompileModule(File.ReadAllText(path)), resolver, id: "runtime-provider");
+var result = await engine.InvokeAsync(instance.GetFunction("echo"), Array.Empty<JsValue>());
+if (result.AsString() != "00,01,7f,80,fe,ff") throw new Exception("Mismatch");
+Console.WriteLine($"PASS runtime provider script: {path}, {result.AsString()}");
