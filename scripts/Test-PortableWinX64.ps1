@@ -54,6 +54,7 @@ try {
         $info.EnvironmentVariables['PATH'] = "$env:SystemRoot\System32;$env:SystemRoot"
         $info.EnvironmentVariables['TEMP'] = $temp
         $info.EnvironmentVariables['TMP'] = $temp
+        $atom = @()
         $proc = [Diagnostics.Process]::Start($info)
         try {
             if ($phase -eq 1) { Write-Host 'Check defaults. Select moss and Atom, then check Pause ring animation.' }
@@ -61,10 +62,13 @@ try {
             if ((Read-Host 'Verify discovery, standby OFF and Atom visible. Type OK while open') -cne 'OK') { throw 'UI check failed' }
             $atom = @(Get-Process -Name atom.animation | Where-Object { $_.Path -eq (Join-Path $app 'plugins/atom/win-x64/atom.animation.exe').Replace('/','\') })
             if ($proc.HasExited -or $atom.Count -ne 1) { throw 'Missing host or Atom' }
+            # Retain the original process handle before the user closes the tray.
+            $null = $atom[0].Handle
             Write-Host 'Exit via tray within 60 seconds.'
-            if (!$proc.WaitForExit(60000) -or $proc.ExitCode -ne 0 -or !$atom[0].WaitForExit(5000)) { throw 'Exit failed' }
+            if (!$proc.WaitForExit(60000) -or $proc.ExitCode -ne 0 -or !$atom[0].WaitForExit(5000) -or $atom[0].ExitCode -ne 0) { throw 'Exit failed' }
         } finally {
             if (!$proc.HasExited) { & "$env:SystemRoot/System32/taskkill.exe" /PID $proc.Id /T /F | Out-Null }
+            foreach ($child in $atom) { $child.Dispose() }
             $proc.Dispose()
         }
         Assert-Clean

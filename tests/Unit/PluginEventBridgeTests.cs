@@ -25,11 +25,14 @@ internal static class PluginEventBridgeTests
         meter.QueuePcm([0, 64, 0, 128]);
         Check(meter.Poll(4, 0) == null); // queued only
         Check(meter.Poll(2, 1) == .5); // loud tail not yet consumed
-        Check(meter.Poll(0, 20) == null && meter.Poll(0, 51) == 1);
-        Check(meter.Poll(0, 52) == 0 && meter.Poll(0, 101) == null && meter.Poll(0, 151) == null);
-        meter.QueuePcm([0, 128]);
-        meter.Reset();
-        Check(meter.Poll(0, 201) == null);
+        Check(meter.Poll(0, 20) == 0 && meter.Poll(0, 51) == null);
+        meter.QueuePcm([0, 128, 0, 0]);
+        Check(meter.Poll(2, 52) == 1);
+        Check(meter.Poll(0, 53) == 0 && meter.Poll(0, 101) == null && meter.Poll(0, 151) == null);
+        meter.QueuePcm([0, 64, 0, 128, 0, 0]);
+        Check(meter.Poll(4, 160) == .5 && meter.Poll(2, 170) == null);
+        Check(meter.Reset() == 0 && meter.Reset() == null);
+        Check(meter.Poll(0, 211) == null);
 
         var bridge = new PluginEventBridge();
         var topics = new JsonArray("caption.changed", "audio.level", "tools.count", "session.state");

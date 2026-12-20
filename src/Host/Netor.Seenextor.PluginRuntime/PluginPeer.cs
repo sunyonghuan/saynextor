@@ -22,6 +22,7 @@ public sealed partial class PluginPeer : IAsyncDisposable
     private readonly Dictionary<string, long> sequences = new();
     private long received, sent;
     private int closing;
+    private long shutdownDeadline;
     public Plugin Manifest { get; }
     public string InstanceId { get; } = Guid.NewGuid().ToString("N");
     public Task<bool> Exited => ended.Task;
@@ -92,6 +93,15 @@ public sealed partial class PluginPeer : IAsyncDisposable
                 foreach (var r in pending.Values) r.Done.TrySetException(new RpcFault("plugin_exited"));
             try
             {
+                // EOF can precede native process exit. Reuse the shutdown budget,
+                // never start a second grace period after a timeout.
+                long left = Volatile.Read(ref shutdownDeadline) - Environment.TickCount64;
+                if (left > 0 && !process.HasExited)
+                {
+                    using var grace = new CancellationTokenSource((int)Math.Min(3000L, left));
+                    try { await process.WaitForExitAsync(grace.Token).ConfigureAwait(false); }
+                    catch (OperationCanceledException) { }
+                }
                 if (!process.HasExited) process.Kill(true);
             }
             catch { try { process.Kill(); } catch { } }
@@ -123,6 +133,7 @@ public sealed partial class PluginPeer : IAsyncDisposable
         if (Interlocked.Exchange(ref closing, 1) == 0 && !lifetime.IsCancellationRequested)
         {
             subscriptions?.Remove(this);
+            Volatile.Write(ref shutdownDeadline, Environment.TickCount64 + 3000);
             using var deadline = new CancellationTokenSource(3000);
             try
             {

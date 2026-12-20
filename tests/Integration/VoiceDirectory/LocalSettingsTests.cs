@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System;
 using System.IO;
 using System.Text.Json;
@@ -7,6 +8,39 @@ internal static class LocalSettingsTests
 {
     public static void Run()
     {
+        var scratch = Directory.CreateTempSubdirectory("voice-common-");
+        try
+        {
+            var store = new LocalSettings(scratch.FullName);
+            var a = new VoiceOptions(1, "first", "old", "old prompt", "legacy-id");
+            var b = new VoiceOptions(1, "second", null, null, "voice-b") { VoiceName = "清禾" };
+            store.Value.Voice["one"] = a;
+            store.Value.Voice["two"] = b;
+            if (store.Value.Resolve(a).WelcomeText != "old") throw new Exception("legacy greeting");
+            store.Value.Common = new("", "shared");
+            store.Save();
+            var restored = new LocalSettings(scratch.FullName).Value;
+            if (restored.Resolve(restored.Voice["one"]).WelcomeText != "" || restored.Resolve(b).Instructions != "shared") throw new Exception("shared precedence");
+            if (restored.Voice["one"].WelcomeText != "old" || restored.Voice["two"].Model != "second") throw new Exception("isolation");
+            if (restored.Voice["two"].DisplayVoice != "清禾" || restored.Voice["two"].VoiceId != "voice-b") throw new Exception("name");
+            if (restored.Voice["one"].DisplayVoice.Contains("legacy-id")) throw new Exception("legacy label");
+            Console.WriteLine("5 shared/legacy/voice checks passed");
+        }
+        finally { scratch.Delete(true); }
+        var schema = JsonNode.Parse("""
+            {"type":"object","required":["apiKey"],"properties":{
+              "apiKey":{"type":"string","format":"secret"},
+              "voiceId":{"type":"string","x-source":"provider.voices.list"}}}
+            """)!.AsObject();
+        var (fields, required) = ProviderSchema.Read(schema);
+        if (!required.SetEquals(new[] { "apiKey" }) || fields.Count != 2) throw new Exception("MOSS schema rejected");
+        foreach (var invalid in new JsonArray[] { new("missing"), new("apiKey", "apiKey"), new(42) })
+        {
+            schema["required"] = invalid;
+            try { ProviderSchema.Read(schema); }
+            catch (InvalidDataException) { continue; }
+            throw new Exception("Invalid required list accepted");
+        }
         var root = Directory.CreateTempSubdirectory("seenextor-prefs-");
         try
         {

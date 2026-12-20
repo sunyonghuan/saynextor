@@ -1,9 +1,6 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Arc = TKCode.Arc;
-
-
 using Avalonia.Layout;
 using Avalonia.Media;
 using static Netor.Seenextor.App.Ui;
@@ -13,65 +10,115 @@ namespace Netor.Seenextor.App;
 internal sealed partial class MainWindow
 {
     private static readonly string[] Poses = ["待机", "正在聆听", "思考中", "正在说话"];
-    private SoundRing Ring() => new(_pose, () => _snapshot.Level, () => IsVisible && !_still && WindowState != WindowState.Minimized);
+    private readonly OrbClock _orb = new();
+    private SoundRing Ring() => new(_orb, () => !Idle, () => IsVisible && !_still && WindowState != WindowState.Minimized);
     private Control Overview()
     {
         bool idle = Idle;
-        var brand = Copy("Seenextor", 32);
+        var brand = Copy("Seenextor", 38);
+        brand.Foreground = new SolidColorBrush(Color.Parse("#F6F6FF"));
         brand.FontWeight = FontWeight.Bold;
         var talk = IconAction(idle ? Mic : Stop, idle ? "开启语音（可能计费）" : "挂断", () =>
         {
             if (!idle) Hangup(); else BeginVoice();
         });
+        talk.Background = new SolidColorBrush(Color.Parse(idle ? "#AC98FF" : "#FF868D"));
         talk.IsEnabled = _snapshot.State is not ("recovering" or "stopping");
         var interrupt = IconAction("M8 5 V19 M16 5 V19", "打断当前回答", () => _ = _voice.InterruptAsync());
         interrupt.IsEnabled = _snapshot.State is "thinking" or "speaking";
         _meter = Copy("", 12, Muted);
         UpdateLevel();
-        var identity = Stack(brand, Copy("看见未来的人", 13, Muted),
-            Across(talk, Copy(StateLabel, 13, Mint), interrupt), _meter,
-            Copy(idle ? "开启语音可能产生费用" : "默认输入和输出设备", 12, Muted),
-            Copy(_snapshot.Note, 12, Muted));
+        brand.LetterSpacing = -1;
+        brand.VerticalAlignment = VerticalAlignment.Center;
+        talk.Content = Glyph(idle ? Mic : Stop, 16, new SolidColorBrush(Color.Parse("#19152B")));
+        talk.BorderBrush = new SolidColorBrush(Color.Parse(idle ? "#C7BDFF" : "#FF909C"));
+        brand.LineHeight = 42;
+        var slogan = Copy("看见未来的人", 12, Muted);
+        slogan.LetterSpacing = 4;
+        slogan.Margin = new Thickness(0, 7, 0, 28);
+        slogan.Foreground = new SolidColorBrush(Color.Parse("#C6C2E7"));
+        interrupt.IsVisible = !idle;
+        var line = Copy(idle ? (Prefs.Standby ? "唤醒词 · " + Prefs.WakeWord : "唤醒词已关闭") : _snapshot.Note, 12, Muted);
+        line.Margin = new Thickness(0, 8, 0, 0);
+        _meter.IsVisible = !idle;
+        var identity = Stack(brand, slogan, Across(talk, Copy(StateLabel, 13, Mint), interrupt), line, _meter);
+        identity.Spacing = 0;
         identity.VerticalAlignment = VerticalAlignment.Center;
-        var hero = Columns("190,*", identity, Ring());
-        identity.Margin = new Thickness(8, 0, 0, 0);
-        void ResizeHero() => hero.Height = Math.Clamp(_body.Bounds.Height - 204, 150, 300);
+        var orb = new Grid { Margin = new Thickness(0,-30,0,-8), Children = { Ring() },
+            Background = new RadialGradientBrush { GradientStops = {
+                new GradientStop(Color.Parse("#3D7769E8"),0),new GradientStop(Color.Parse("#007769E8"),1) } } };
+        var hero = Columns("37*,63*", new Border(), orb);
+        hero.Margin = new Thickness(0, 34, 0, 0);
+        Grid.SetColumnSpan(identity, 2);
+        hero.Children.Add(identity);
+        void ResizeHero()
+        {
+            hero.Height = Math.Clamp(Math.Min(ClientSize.Height - 312, ClientSize.Width * .44), 200, 510);
+            identity.Margin = new Thickness(Math.Max(0, ClientSize.Width - 184) * .04,0,0,0);
+            brand.FontSize = Math.Clamp((ClientSize.Width - 2) * .043,24,38);
+        }
+        hero.Loaded += (_, _) => ResizeHero();
         ResizeHero();
-        hero.AttachedToVisualTree += (_, _) => _body.SizeChanged += Resize;
-        hero.DetachedFromVisualTree += (_, _) => _body.SizeChanged -= Resize;
+        hero.AttachedToVisualTree += (_, _) => SizeChanged += Resize;
+        hero.DetachedFromVisualTree += (_, _) => SizeChanged -= Resize;
         void Resize(object? sender, SizeChangedEventArgs e) => ResizeHero();
 
         Border Metric(string label, string detail, string state, int page)
         {
-            var icon = Glyph(Symbols[page]);
+            var icon = Glyph(page == 5 ? "M2 12h6l3-9 4 18 2-9h5" : Symbols[page], 16, Lavender);
             icon.VerticalAlignment = VerticalAlignment.Center;
-            var row = Columns("24,80,*,Auto,36", icon, Copy(label), Copy(detail, 12, Muted),
-                Copy(state, 12, Muted), IconAction(Next, "进入" + Titles[page], () => Navigate(page)));
+            icon.HorizontalAlignment = HorizontalAlignment.Left;
+            var name = Copy(label);
+            name.FontWeight = FontWeight.Bold;
+            var value = Copy(detail, 12, Muted);
+            value.TextWrapping = TextWrapping.NoWrap;
+            value.TextTrimming = TextTrimming.CharacterEllipsis;
+            value.Margin = new Thickness(0, 0, 8, 0);
+            ToolTip.SetTip(value, detail);
+            var row = Columns("28,92,*,Auto,36", icon, name, value,
+                Copy(state, 13, Mint), IconAction(Next, "进入" + Titles[page], () => Navigate(page)));
             row.Children[^1].HorizontalAlignment = HorizontalAlignment.Right;
-            return new Border { MinHeight = 38, Padding = new Thickness(0, 5), Child = row };
+            return new Border { MinHeight = 44, Padding = new Thickness(4, 8), Child = row };
         }
         var tools = _catalog.For("tools").ToArray();
         var enabled = tools.Count(p => Prefs.EnabledTools.Contains(p.Id));
-        return Stack(hero, Copy("系统状态"), Card(
-            Metric("语音供应商", Selection("provider", Prefs.ProviderId), ConnectionLabel, 1),
-            Metric("动画界面", Selection("animation", Prefs.AnimationId), "管理桌面动画", 3),
-            Metric("麦克风", "系统默认", idle ? (Prefs.Standby ? "待机已启用" : "已释放") : StateLabel, 4),
-            Metric("工具插件", $"启用偏好 {enabled}/{tools.Length}", "通话时加载", 2)));
+        var heading = Heading("系统状态");
+        heading.Margin = new Thickness(0, 0, 12, 0);
+        var rule = new Border
+        {
+            Height = 1, Background = new LinearGradientBrush
+            {
+                EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
+                GradientStops = { new GradientStop(Color.Parse("#54CBD2E5"), 0),
+                    new GradientStop(Color.Parse("#00CBD2E5"), .85), new GradientStop(Color.Parse("#55BAA9FF"), 1) }
+            }
+        };
+        var section = Columns("Auto,*", heading, rule);
+        section.Margin = new Thickness(0, 4, 0, 0);
+        return Stack(hero, section, Card(
+            Metric("语音供应商", Selection("provider", Prefs.ProviderId) + (Prefs.ProviderId is string id && Prefs.Voice.TryGetValue(id, out var voice) ? " · " + voice.DisplayVoice : ""), ConnectionLabel, 1),
+            Metric("动画界面", Selection("animation", Prefs.AnimationId), Prefs.AnimationId == null ? "内置" : "已选择", 3),
+            Metric("麦克风", "系统默认", idle ? (Prefs.Standby ? "待机已启用" : "已释放") : StateLabel, 5),
+            Metric("工具总数", $"{enabled} 个插件已启用 · 含 1 个内置工具", enabled == 0 ? "1 个工具" : "通话时加载", 2)));
     }
 
     private string Selection(string role, string? id)
     {
-        if (id is null) return role == "animation" ? "内置 · 潮汐声环" : "未配置";
+        if (id is null) return role == "animation" ? "内置 · 玻璃原子" : "未配置";
         return _catalog.For(role).Any(p => p.Id == id) ? $"已配置 · {id}" : $"{id} · 不可用";
     }
 
-    private Arc.Select Choice(string label, string[] options, int index, Action<int> change)
+    private ComboBox Choice(string label, string[] options, int index, Action<int> change)
     {
         var box = SelectField(label, options, index);
+        int generation = _generation;
         box.PropertyChanged += (_, e) =>
         {
-            if (e.Property.Name != nameof(box.SelectedIndex) || box.SelectedIndex < 0) return;
-            change(box.SelectedIndex);
+            int next = box.SelectedIndex;
+            if (_closing || generation != _generation || e.Property.Name != nameof(box.SelectedIndex) ||
+                (uint)next >= (uint)options.Length || next == index) return;
+            index = next;
+            change(next);
             Save();
         };
         return box;
@@ -93,9 +140,9 @@ internal sealed partial class MainWindow
             change(i == 0 ? null : i <= plugins.Length ? plugins[i - 1].Id : current));
     }
 
-    private Arc.Switch Toggle(string label, bool value, Action<bool> change)
+    private CheckBox Toggle(string label, bool value, Action<bool> change)
     {
-        var toggle = new Arc.Switch { MinHeight = 0, Height = 28, IsChecked = value, HorizontalAlignment = HorizontalAlignment.Right };
+        var toggle = new CheckBox { MinWidth = 0, MinHeight = 0, Height = 28, Padding = default, IsChecked = value, HorizontalAlignment = HorizontalAlignment.Right };
         AutomationProperties.SetName(toggle, label);
         toggle.PropertyChanged += (_, e) =>
         {
@@ -106,31 +153,66 @@ internal sealed partial class MainWindow
         return toggle;
     }
 
+    private static StackPanel StackDescription(string title, string hint)
+    {
+        var result = Stack(Copy(title), Copy(hint, 12, Muted));
+        result.Spacing = 0;
+        result.VerticalAlignment = VerticalAlignment.Center;
+        return result;
+    }
+
     private Control Tools()
     {
-        var hang = IconAction(Stop, "挂断当前会话", Hangup);
+        const string handset = "M2 15Q1 9 12 9Q23 9 22 15L17 16L15 13Q12 12 9 13L7 16Z";
+        var hang = IconAction(handset, "挂断当前会话", Hangup);
+        hang.Content = Glyph(handset, 16, new SolidColorBrush(Color.Parse("#FF909C")));
         hang.IsEnabled = _snapshot.State is "starting" or "listening" or "thinking" or "speaking";
-        var rows = _catalog.For("tools").Select(p => Line(p.Id, Copy("版本 " + p.Version, 12, Muted),
+        var rows = _catalog.For("tools").Select(p => new Border
+        {
+            MinHeight = 44,
+            Child = Columns("*,Auto", StackDescription(p.Id, "版本 " + p.Version),
             Toggle("启用 " + p.Id, Prefs.EnabledTools.Contains(p.Id), enabled =>
             {
                 if (enabled) Prefs.EnabledTools.Add(p.Id);
                 else Prefs.EnabledTools.Remove(p.Id);
                 _voice.EnableTool(p, enabled);
-            }))).ToArray();
-        return Stack(Copy("通话时运行已启用的工具插件，调用无需逐次确认。关闭立即停用。", 12, Muted), Copy("主程序内置"),
-            Card(Line("挂断当前会话", Copy("本地按钮或供应商工具调用", 12, Muted), hang)),
-            Copy("工具插件"), rows.Length == 0 ? Copy("未发现兼容插件", 12, Muted) : Card(rows));
+            }))
+        }).ToArray();
+        return Stack(Copy("启用后，助理可以直接调用插件提供的工具。", 12, Muted), Heading("主程序内置"),
+            Card(new Border { Height = 44, Child = Columns("*,60,28", StackDescription("挂断当前会话", "结束通话并释放麦克风"), Copy("默认提供"), hang) }),
+            Heading($"工具插件 · 已启用 {_catalog.For("tools").Count(p => Prefs.EnabledTools.Contains(p.Id))} / {rows.Length}"), rows.Length == 0 ? Card(Line("暂无插件", Copy("安装兼容工具插件后重启刷新。", 12, Muted))) : Card(rows));
     }
 
     private Control AnimationPage()
     {
         var preview = Ring();
         preview.Height = 112;
-        var caption = Stack(Copy("潮汐声环"), Copy(Poses[(int)_pose], 12, Mint));
-        caption.VerticalAlignment = VerticalAlignment.Center;
-        return Stack(Copy("效果预览"), Card(Columns("180,*", preview, caption)),
-            Copy("此处仅预览内置声环。选择外部动画后会单独打开桌面窗口，清除选择即可关闭。", 12, Muted),
-            Card(Line("动画选择", PluginChoice("animation", "动画选择", Prefs.AnimationId, id => { Prefs.AnimationId = id; SelectAnimation(id); }))));
+        var caption = Copy("玻璃原子 · " + Poses[(int)_pose]);
+        caption.FontWeight = FontWeight.Bold;
+        var installed = _catalog.For("animation").ToArray();
+        var rows = new List<Control>();
+        void Add(string? id, string name)
+        {
+            bool active = Prefs.AnimationId == id;
+            var action = IconAction(active ? "M4 12 L10 18 L20 6" : Symbols[3],
+                (active ? "正在使用 " : "切换到 ") + name, () =>
+                {
+                    if (Prefs.AnimationId == id) return;
+                    Prefs.AnimationId = id;
+                    SelectAnimation(id);
+                    Save();
+                    Navigate(3);
+                });
+            if (active) action.Background = Selected;
+            rows.Add(new Border { MinHeight = 38, Child = Columns("*,28", Copy(name), action) });
+        }
+        Add(null, "内置 · 玻璃原子");
+        foreach (var plugin in installed)
+            Add(plugin.Id, $"{(plugin.Id == "atom" ? "微元 Atom" : plugin.Id)} · {plugin.Version}");
+        if (Prefs.AnimationId is string missing && !installed.Any(p => p.Id == missing))
+            rows.Add(Line("不可用", Copy(missing, 12, Muted)));
+        return Stack(Copy("选择一款桌面动画，切换时保持当前会话。", 12, Muted), Heading("效果预览"),
+            Card(Columns("180,16,*", preview, new Border(), caption)), Heading("已安装"), Card(rows.ToArray()));
     }
 
     private Control Settings()
@@ -141,24 +223,17 @@ internal sealed partial class MainWindow
             _testResult = "";
             Listen();
         });
-        var reduce = new Arc.Checkbox { MinHeight = 0, Height = 28, Content = "暂停声环动画", IsChecked = _still };
-        reduce.TemplateApplied += (_, e) =>
-        {
-            if (e.NameScope.Find("PART_Box") is Control box)
-                box.Height = box.MinHeight = box.MaxHeight = 28;
-            if (e.NameScope.Find("PART_Copy") is Control label)
-            {
-                label.Margin = default;
-                label.VerticalAlignment = VerticalAlignment.Center;
-            }
-        };
+        var reduce = new CheckBox { MinHeight = 0, Height = 28, Content = "减少动态效果", IsChecked = Prefs.PauseMotion };
         reduce.Click += (_, _) => { Prefs.PauseMotion = reduce.IsChecked == true; Save(); };
-        var word = new Arc.Input { Text = string.Join("；", Prefs.WakeWords), Placeholder = "你好，未来；小未来" };
+        var original = string.Join("；", Prefs.WakeWords);
+        var word = new TextBox { Text = original, PlaceholderText = "你好，未来；小未来" };
+        CompactField(word);
         AutomationProperties.SetName(word, "唤醒词，多个用分号分隔");
-        _wakeLabel = Copy(_testResult + _wakeState, 12, Muted);
-        _testButton = new Arc.Button { Content = "测试唤醒词" };
-        var apply = new Arc.Button { Content = "保存" };
-        word.TextChanged += (_, _) => StopTest();
+        _wakeLabel = Copy(WakeText, 13, Muted);
+        _testButton = IconAction(Mic, "测试唤醒词");
+        var apply = IconAction("M4 12 L10 18 L20 6", "保存唤醒词");
+        apply.IsVisible = false;
+        word.TextChanged += (_, _) => { StopTest(); apply.IsVisible = word.Text != original; };
         void Apply(bool test)
         {
             if (_testing && test) { StopTest(); return; }
@@ -170,6 +245,8 @@ internal sealed partial class MainWindow
                 if (test) { Listen(list); return; }
                 Netor.Seenextor.Core.WakeList.Compile(OfflineWake.DirectoryPath, list);
                 Prefs.WakeWords = list;
+                original = word.Text ?? "";
+                apply.IsVisible = false;
                 Prefs.WakeWord = list[0];
                 Save();
                 Listen();
@@ -182,16 +259,56 @@ internal sealed partial class MainWindow
 
         Control DefaultDevice(string label)
         {
-            var device = SelectField(label, ["系统默认"], 0);
+            var device = SelectField(label, [label == "输入设备" ? "系统默认麦克风" : "系统默认扬声器"], 0);
             device.IsEnabled = false;
-            return Line(label, device);
+            return Columns("98,*", Copy(label), device);
         }
-        return Stack(Copy("音频设备 · 当前仅支持系统默认"),
-            Card(DefaultDevice("输入设备"), DefaultDevice("输出设备")),
-            Copy("语音唤醒 · 开启后后台持续使用麦克风，唤醒连接可能计费"),
-            Card(Line("待机监听", standby), Line("唤醒词（分号分隔）", word, apply), Line("仅本地测试", _wakeLabel, _testButton), Line("动态效果", reduce)),
-            Copy($"插件目录 · {_catalog.Rid} · 重启刷新"),
-            Copy(string.Join(Environment.NewLine, _catalog.Roots), 12, Muted),
-            Copy(string.Join(Environment.NewLine, _catalog.Issues), 12, Muted));
+        var wave = Across(Enumerable.Range(0, 11).Select(_ => new Border
+        {
+            Width = 3, Height = 4, Background = Secondary, CornerRadius = new CornerRadius(1)
+        }).ToArray());
+        wave.Spacing = 2;
+        wave.Height = 22;
+        _wakeLabel.PropertyChanged += (_, e) =>
+        {
+            if (e.Property != TextBlock.TextProperty || _wakeLabel == null) return;
+            var color = _testing ? Lavender : _testResult.StartsWith("✓") ? Success :
+                _testResult.Length > 0 ? new SolidColorBrush(Color.Parse("#FFBF92")) : Secondary;
+            _wakeLabel.Foreground = color;
+            int i = 0;
+            foreach (Border bar in wave.Children)
+            {
+                bar.Background = color;
+                bar.Height = _testing ? 5 + (++i * 7 + _wakeState.Length) % 16 : 4;
+            }
+        };
+        var progress = Columns("61,*", wave, _wakeLabel);
+        progress.MinHeight = 24;
+        var testPanel = new Border
+        {
+            Margin = new Thickness(98, 0, 0, 0), Padding = new Thickness(9, 7), MinHeight = 60,
+            BorderBrush = Rule, BorderThickness = new Thickness(1),
+            Background = new SolidColorBrush(Color.Parse("#99151925")), CornerRadius = Compact,
+            Child = Stack(progress, Copy("开启待机将持续使用麦克风，唤醒连接可能计费", 12, Muted))
+        };
+        ((StackPanel)testPanel.Child).Spacing = 3;
+        apply.Margin = new Thickness(8, 0, 0, 0);
+        _testButton.Margin = new Thickness(8, 0, 0, 0);
+        var wake = Stack(new Border { Height = 38, Child = Columns("*,Auto", Copy("待机时监听唤醒词"), standby) },
+            Columns("98,*,Auto,Auto", Copy("唤醒词"), word, apply, _testButton), testPanel);
+        wake.Margin = new Thickness(0, 0, 0, 10);
+        var devices = Stack(DefaultDevice("输入设备"), DefaultDevice("输出设备"));
+        devices.Margin = new Thickness(0, 8);
+        var wakeTitle = Heading("语音唤醒");
+        wakeTitle.Margin = new Thickness(0, 2, 0, -3);
+        return Stack(wakeTitle, Card(wake),
+            Heading("声音设备"), Card(devices),
+            new Expander
+            {
+                Header = Copy("外观与插件目录", 12, Muted), Background = Brushes.Transparent, BorderThickness = default, HorizontalAlignment = HorizontalAlignment.Stretch,
+                Content = Stack(reduce, Copy($"插件目录 · {_catalog.Rid} · 重启刷新"),
+                    Copy(string.Join(Environment.NewLine, _catalog.Roots), 12, Muted),
+                    Copy(string.Join(Environment.NewLine, _catalog.Issues), 12, Muted))
+            });
     }
 }

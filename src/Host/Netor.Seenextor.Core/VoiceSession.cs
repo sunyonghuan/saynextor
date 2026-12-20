@@ -61,6 +61,7 @@ public sealed class VoiceSession(IPublisher publisher)
             scope.ReportCount();
             if (enabledTools != null) foreach (var tool in enabledTools) scope.Enable(tool, true);
         }
+        var phase = VoiceStage.OpenProvider;
         try
         {
             var client = await Task.Run(() => PluginPeer.OpenAsync(plugin, (frame, ct) =>
@@ -86,6 +87,7 @@ public sealed class VoiceSession(IPublisher publisher)
                 };
             }
             _ = Watch(client, id);
+            phase = VoiceStage.Configure;
             var check = await client.CallAsync("provider.configure", new() { ["config"] = config.DeepClone() }, token: token);
             if (check["valid"]?.GetValue<bool>() != true) throw new RpcFault("invalid_argument");
             await scope.Attach(client);
@@ -93,6 +95,7 @@ public sealed class VoiceSession(IPublisher publisher)
             lock (gate)
             {
                 token.ThrowIfCancellationRequested();
+                phase = VoiceStage.Start;
                 sentStart = true;
                 begin = client.CallAsync("session.start", new()
                 {
@@ -110,6 +113,7 @@ public sealed class VoiceSession(IPublisher publisher)
             lock (gate)
             {
                 if (session != id || cleaning) return;
+                if (view.State != "stopping") VoiceLog.Mark(phase, ex is TimeoutException ? "timeout" : ex.Message);
                 if (view.State != "stopping") Commit(note: ex switch
                 {
                     RpcFault { Message: "auth_failed" } => "服务鉴权失败，请检查密钥",
@@ -129,6 +133,7 @@ public sealed class VoiceSession(IPublisher publisher)
         lock (gate)
         {
             if (session != id || peer != client || view.State is "stopping" or "recovering") return;
+            VoiceLog.Mark(VoiceStage.ProviderExit, "internal_error");
             Commit(note: "供应商进程已退出");
             BeginCleanup();
         }

@@ -87,7 +87,7 @@ internal sealed class AtomWindow : Window
         else if (previous is not (null or "idle" or "stopping")) closing = .48;
         closing = Max(0, closing - dt);
         previous = view.State;
-        var phase = closing > 0 ? 6 : view.State switch
+        var phase = view.Waking(Environment.TickCount64) ? 1 : closing > 0 ? 6 : view.State switch
         {
             "starting" => t < started ? 1 : 2,
             "listening" when view.Connection is "connecting" or "reconnecting" => 2,
@@ -128,7 +128,7 @@ internal sealed class AtomWindow : Window
         scroll = Ease(scroll, 0, 18);
         gain = Ease(gain, phase == 5 ? 1 : 0, 8);
         double w = Min(room, extension);
-        layer.Step(t, dt, phase, view.Level, line, w, side, extra, scroll, gain);
+        layer.Step(t, dt, phase, view.MotionLevel, line, w, side, extra, scroll, gain);
         int pad = layer.Ripple ? 31 : gain > 0 || w > 0 || phase == 5 ? 18 : 14;
         int left = pad + (side < 0 ? (int)Ceiling(w) : 0);
         int top = Max(pad, 18 + (int)Ceiling(extra / 2));

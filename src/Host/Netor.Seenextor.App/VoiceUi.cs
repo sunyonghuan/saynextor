@@ -53,37 +53,58 @@ internal sealed partial class MainWindow
             if (Interlocked.Exchange(ref _refreshPending, 1) == 0) Dispatcher.UIThread.Post(RefreshVoice);
             return Task.FromResult(false);
         });
-        Opened += (_, _) => { InitializeTray(); SelectAnimation(Prefs.AnimationId); if (_capture == null && Idle) Listen(); };
+        // Showing a hidden window must not start another capture or animation.
+        bool initialized = false;
+        Opened += (_, _) =>
+        {
+            if (_closing || initialized) return;
+            initialized = true;
+            InitializeTray();
+            SelectAnimation(Prefs.AnimationId);
+            if (_capture == null && Idle) Listen();
+        };
         bool complete = false;
         Closing += async (_, args) =>
         {
             if (complete) return;
             args.Cancel = true;
-            var disposition = background.Close(!exitRequested && args.CloseReason == WindowCloseReason.WindowClosing,
-                tray is { IsVisible: true } && (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS()));
-            if (disposition == CloseDisposition.Ignore) return;
-            if (disposition == CloseDisposition.Hide)
+            if (_closing) return;
+            var userClose = !exitRequested && args.CloseReason == WindowCloseReason.WindowClosing;
+            if (background.Close(userClose, userClose && CanHideToTray()) == CloseDisposition.Hide)
             {
                 StopTest();
                 Hide();
                 return;
             }
             _closing = true;
-            tray?.Dispose();
-            tray = null;
-            IsEnabled = false;
-            CancelCapture();
-            _window.Cancel();
-            await _released;
+            // Leave Closing before initiating final Close, even if all work is synchronous.
             await Task.Yield();
-            await _voice.StopAsync();
-            await SwitchAnimation(null);
-            await Task.WhenAll(_operations.ToArray());
-            bus.Unsubscribe(subscription);
-            await provider.DisposeAsync();
+            var failed = false;
+            void Cleanup(Action action)
+            {
+                try { action(); }
+                catch (Exception) { failed = true; }
+            }
+            async Task Drain(Func<Task> action)
+            {
+                try { await action(); }
+                catch (Exception) { failed = true; }
+            }
+            Cleanup(DisposeTray);
+            Cleanup(() => IsEnabled = false);
+            Cleanup(CancelCapture);
+            Cleanup(_window.Cancel);
+            // Independent cleanup: a failed device release must not strand a plugin.
+            await Task.WhenAll(Drain(() => _released), Drain(_voice.StopAsync),
+                Drain(() => SwitchAnimation(null)), Drain(() => Task.WhenAll(_operations.ToArray())));
+            Cleanup(() => bus.Unsubscribe(subscription));
+            await Drain(() => provider.DisposeAsync().AsTask());
             _config = null;
             complete = true;
             Close();
+            if (Avalonia.Application.Current?.ApplicationLifetime is
+                Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime lifetime)
+                lifetime.Shutdown(failed || animationExitUnconfirmed ? 1 : 0);
         };
     }
 

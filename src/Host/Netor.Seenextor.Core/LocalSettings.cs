@@ -5,11 +5,22 @@ namespace Netor.Seenextor.Core;
 
 public sealed record VoiceOptions(int Version, string? Model, string? WelcomeText, string? Instructions, string? VoiceId = null, string? ApiKey = null)
 {
+    public string? VoiceName { get; init; }
+    public Dictionary<string,string>? Fields { get; init; }
+    [JsonExtensionData] public Dictionary<string,JsonElement>? Extra { get; set; }
+    [JsonIgnore] public string DisplayVoice => string.IsNullOrEmpty(VoiceId) ? "供应商默认" :
+        string.IsNullOrWhiteSpace(VoiceName) || VoiceName == VoiceId ? "已保存音色（离线待确认）" : VoiceName;
     public override string ToString() => $"VoiceOptions(Version={Version}, Model={Model})";
 }
 
+public sealed record SharedVoice(string? WelcomeText, string? Instructions);
+
 public sealed class Preferences
 {
+    [JsonExtensionData] public Dictionary<string,JsonElement>? Extra { get; set; }
+    public SharedVoice? Common { get; set; }
+    public SharedVoice Resolve(VoiceOptions? legacy) => new(Common?.WelcomeText ?? legacy?.WelcomeText,
+        Common?.Instructions ?? legacy?.Instructions);
     public Dictionary<string, VoiceOptions> Voice { get; set; } = new();
     public bool Standby { get; set; }
     public string WakeWord { get; set; } = "你好，未来";

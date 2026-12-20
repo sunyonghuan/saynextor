@@ -1,9 +1,9 @@
 using System.Text.Json.Nodes;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Media;
 using Netor.Seenextor.Core;
 using Netor.Seenextor.PluginRuntime;
-using Arc = TKCode.Arc;
 using static Netor.Seenextor.App.Ui;
 
 namespace Netor.Seenextor.App;
@@ -11,6 +11,10 @@ namespace Netor.Seenextor.App;
 internal sealed partial class MainWindow
 {
     private Task? _previewTask;
+    private readonly Dictionary<(string Provider,int Version), JsonObject> _drafts = new();
+    private readonly Dictionary<(string Provider,string Id), string> _voiceNames = new();
+    private Action? _rememberForm;
+    private readonly Dictionary<string,string> _commonDraft = new();
 
     private static async Task<string> PlaySample(Plugin provider, string id, CancellationToken token)
     {
@@ -36,70 +40,115 @@ internal sealed partial class MainWindow
         }
     }
 
+    // A fresh install can display the bundled schema without activating or saving a provider.
+    private Plugin? FormProvider => Prefs.ProviderId == null && !_explicitNone
+        ? _catalog.For("provider").FirstOrDefault(IsBundledMoss) : SelectedProvider;
+    private bool _explicitNone;
+
     private Control Provider()
     {
         if (!Idle)
             return Stack(Copy("请先挂断再修改供应商"), Line(StateLabel, Copy(ConnectionLabel),
                 IconAction(Stop, "挂断", Hangup)));
-        var choice = PluginChoice("provider", "供应商", Prefs.ProviderId, id =>
+        int generation = _generation;
+        var selected = FormProvider;
+        var choice = PluginChoice("provider", "供应商", selected?.Id ?? Prefs.ProviderId, id =>
         {
-            if (id == Prefs.ProviderId) return;
+            _explicitNone = id == null;
             _validated = null;
             _config = null;
             Prefs.ProviderId = id;
-            Navigate(1);
+            // Let the select finish its change notification before detaching it.
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                if (!_closing && generation == _generation && Prefs.ProviderId == id) Navigate(1);
+            });
         });
         var form = Stack();
+        var fieldPanel = Stack();
+        fieldPanel.IsVisible = false;
         CancellationTokenSource? pending = null;
         CancellationTokenSource? playing = null;
-        var cancel = new Arc.Button { Content = "取消刷新", IsVisible = false };
+        var cancel = IconAction(Stop, "取消刷新");
+        cancel.IsVisible = false;
         cancel.Click += (_, _) => pending?.Cancel();
         form.DetachedFromVisualTree += (_, _) => pending?.Cancel();
-        var status = Copy("读取字段和校验仅在本地进行，不测试上游鉴权。", 12, Muted);
-        var selected = SelectedProvider;
-        int generation = _generation;
-        bool Current() => !_closing && generation == _generation && SelectedProvider == selected;
-        var load = new Arc.Button { Content = "读取配置", IsEnabled = selected != null };
-        async void Track(Func<Task> action)
+        var status = Copy("切换供应商后，表单随之更新。请只使用真实配置。", 12, Muted);
+        bool busy = false;
+        bool Current() => !_closing && generation == _generation && FormProvider == selected;
+        var load = IconAction("M3 6 H10 L12 8 H21 V20 H3 Z M12 10 V17 M9 14 L12 17 L15 14", "重试读取配置");
+        load.IsEnabled = selected != null;
+        async Task Track(string stage, Func<Task> action)
         {
-            if (!Current() || selected == null) return;
-            async Task Run()
+            if (busy || !Current() || selected == null) return;
+            busy = true;
+            StartupCrash.Stage = stage;
+            var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _operations.Add(done.Task);
+            try
             {
                 playing?.Cancel();
-                form.IsEnabled = load.IsEnabled = false;
-                try { await action(); }
-                catch { if (Current()) status.Text = "读取或校验失败，请检查插件版本和字段内容。"; }
-                finally { form.IsEnabled = load.IsEnabled = true; }
+                fieldPanel.IsEnabled = form.IsEnabled = load.IsEnabled = false;
+                await action();
+                if (Current()) StartupCrash.Stage = "provider-ready";
             }
-            var task = Run();
-            _operations.Add(task);
-            await task;
-            _operations.Remove(task);
+            catch (Exception error) when (error is RpcFault or IOException or InvalidDataException or
+                System.Text.Json.JsonException or TimeoutException or OperationCanceledException or
+                System.ComponentModel.Win32Exception or UnauthorizedAccessException or FormatException or
+                InvalidOperationException or ArgumentException)
+            {
+                if (!Current()) return;
+                // Never include plugin messages, field names or values.
+                StartupCrash.Stage = $"{StartupCrash.Stage}-failed-{error.HResult:X8}";
+                load.IsVisible = !fieldPanel.IsVisible;
+                status.Text = "读取或校验失败，请检查插件版本和字段内容后重试。";
+            }
+            finally
+            {
+                busy = false;
+                _operations.Remove(done.Task);
+                done.TrySetResult();
+                if (Current()) fieldPanel.IsEnabled = form.IsEnabled = load.IsEnabled = true;
+            }
         }
-        load.Click += (_, _) => Track(async () =>
+        async Task Describe() => await Track("provider-open", async () =>
         {
             await using var client = await Task.Run(() => PluginPeer.OpenAsync(selected!, token: _window.Token));
+            if (!Current()) return;
+            StartupCrash.Stage = "provider-describe";
             var description = await client.CallAsync("provider.describe", new(), token: _window.Token);
             if (!Current()) return;
+            StartupCrash.Stage = "provider-schema";
             client.CheckIdentity(description, false);
-            var version = description["configVersion"]!.GetValue<int>();
+            var version = description["configVersion"]?.GetValue<int>() ?? 0;
             if (version < 1) throw new InvalidDataException();
-            var schema = description["configSchema"]!.AsObject();
-            var fields = schema["properties"]!.AsObject();
-            if (fields.Count > 64 || schema["type"]?.GetValue<string>() != "object") throw new InvalidDataException();
-            var required = schema["required"]?.AsArray().Select(n => n!.GetValue<string>()).ToHashSet() ?? new HashSet<string>();
+            var schema = description["configSchema"] as JsonObject ?? throw new InvalidDataException();
+            var (fields, required) = ProviderSchema.Read(schema);
+            StartupCrash.Stage = "provider-fields";
             var saved = Prefs.Voice.GetValueOrDefault(selected!.Id);
-            if (saved?.Version != version) saved = null;
+            var common = Prefs.Resolve(saved);
+            var draftKey = (selected.Id, version);
+            var draft = _drafts.GetValueOrDefault(draftKey);
+            var sharedRows = new List<Control>();
             // Only the bundled MOSS schema has a fixed upstream and a known API-key slot.
             bool persistKey = IsBundledMoss(selected) &&
                 fields["apiKey"]?["format"]?.GetValue<string>() == "secret" &&
                 !fields.ContainsKey("endpoint") && !fields.ContainsKey("url");
-            string restoredKey = persistKey ? saved?.ApiKey ?? "" : "";
+            string restoredKey = persistKey && saved?.Version == version ? saved?.ApiKey ?? "" : "";
             var values = new Dictionary<string, Func<string>>();
             var secrets = new HashSet<string>();
             var rows = new List<Control>();
-            bool supportsPreview = description["capabilities"]!.AsArray().Any(n => n?.GetValue<string>() == "voices.preview");
-            bool directory = description["capabilities"]!.AsArray().Any(n => n?.GetValue<string>() == "voices.list");
+            var extrasPanel = new List<Control>();
+            if (persistKey)
+            {
+                var endpoint = new TextBox { Text = "wss://api.mosi.cn/v1/realtime", IsReadOnly = true };
+                CompactField(endpoint);
+                AutomationProperties.SetName(endpoint, "服务地址（固定）");
+                rows.Add(FieldRow("服务地址", endpoint));
+            }
+            var capabilities = description["capabilities"] as JsonArray ?? throw new InvalidDataException();
+            bool supportsPreview = capabilities.Any(n => n?.GetValue<string>() == "voices.preview");
+            bool directory = capabilities.Any(n => n?.GetValue<string>() == "voices.list");
             JsonObject ReadConfig()
             {
                 var config = new JsonObject();
@@ -114,21 +163,23 @@ internal sealed partial class MainWindow
             foreach (var (key, node) in fields)
             {
                 var spec = node!.AsObject();
-                if (spec["type"]?.GetValue<string>() != "string") throw new InvalidDataException();
                 var label = (spec["title"]?.GetValue<string>() ?? key) + (required.Contains(key) ? " *" : "");
                 bool secret = key == "apiKey" || spec["format"]?.GetValue<string>() == "secret";
                 if (secret) secrets.Add(key);
                 string? preference = key switch
                 {
-                    "model" => saved?.Model, "voiceId" => saved?.VoiceId, "instructions" => saved?.Instructions,
-                    "welcomeText" => saved?.WelcomeText, _ => null
+                    "model" => saved?.Model, "voiceId" => saved?.VoiceId, "instructions" => common.Instructions,
+                    "welcomeText" => common.WelcomeText, _ => saved?.Fields?.GetValueOrDefault(key)
                 };
-                var value = (_validated == selected ? _config?[key]?.GetValue<string>() : null)
+                bool shared = !secret && key is "instructions" or "welcomeText";
+                var value = (shared ? _commonDraft.GetValueOrDefault(key) : draft?[key]?.GetValue<string>())
+                    ?? (_validated == selected ? _config?[key]?.GetValue<string>() : null)
                     ?? (secret ? (key == "apiKey" ? restoredKey : "") : preference ?? spec["default"]?.GetValue<string>() ?? "");
                 Control field;
                 if (!secret && spec["x-source"]?.GetValue<string>() == "provider.voices.list" && directory)
                 {
                     var box = SelectField(label, [], -1);
+                    box.PlaceholderText = "请选择音色";
                     var ids = new List<string>();
                     string SelectedId() => box.SelectedIndex >= 0 && box.SelectedIndex < ids.Count ? ids[box.SelectedIndex] : "";
                     values[key] = SelectedId;
@@ -139,12 +190,13 @@ internal sealed partial class MainWindow
                         if (keep.Length > 0 && !voices.ContainsKey(keep))
                         {
                             ids.Add(keep);
-                            names.Add("未在目录中确认 · " + keep);
+                            names.Add(_voiceNames.GetValueOrDefault((selected.Id, keep)) ??
+                                (saved?.VoiceId == keep ? saved.DisplayVoice : "已选音色（离线待确认）"));
                         }
                         foreach (var (id, name) in voices)
                         {
                             ids.Add(id);
-                            names.Add(name == id ? id : $"{name} · {id}");
+                            names.Add(name == id ? "音色名称待确认" : name);
                         }
                         box.ItemsSource = names.ToArray();
                         box.SelectedIndex = ids.IndexOf(keep);
@@ -152,7 +204,7 @@ internal sealed partial class MainWindow
                     Populate(new(), value);
                     const string playIcon = "M6 4 L20 12 L6 20 Z";
                     var catalog = new VoiceDirectory();
-                    var search = new Arc.Input { Size = Arc.ControlSize.Small, Placeholder = "按名称或 ID 搜索已加载音色" };
+                    var search = new TextBox { PlaceholderText = "按名称或 ID 搜索已加载音色" };
                     CompactField(search);
                     AutomationProperties.SetName(search, "搜索已加载音色");
                     var summary = Copy("请先刷新音色目录。", 12, Muted);
@@ -171,7 +223,7 @@ internal sealed partial class MainWindow
                     }
                     search.TextChanged += (_, _) => Filter();
                     var hint = Copy("", 12, Muted);
-                    TKCode.Arc.Button play = null!;
+                    Button play = null!;
                     play = IconAction(playIcon, "试听音色", () => ToggleSample());
                     void RenderSample()
                     {
@@ -206,9 +258,9 @@ internal sealed partial class MainWindow
                     box.DetachedFromVisualTree += (_, _) => playing?.Cancel();
                     box.SelectionChanged += (_, _) => { playing?.Cancel(); RenderSample(); };
                     RenderSample();
-                    TKCode.Arc.Button more = null!;
+                    Button more = null!;
                     JsonObject? previous = null;
-                    void Load(bool append) => Track(async () =>
+                    async void Load(bool append) => await Track("provider-voices", async () =>
                     {
                         if (pending != null || !Current()) return;
                         var config = ReadConfig();
@@ -234,6 +286,9 @@ internal sealed partial class MainWindow
                             stop.Token.ThrowIfCancellationRequested();
                             if (!Current()) return;
                             catalog = target;
+                            foreach (var entry in catalog.Search(null))
+                                if (entry.Id != entry.Name && !string.IsNullOrWhiteSpace(entry.Name))
+                                    _voiceNames[(selected.Id, entry.Id)] = entry.Name;
                             previous = config;
                             Filter();
                             RenderSample();
@@ -251,18 +306,26 @@ internal sealed partial class MainWindow
                                 _ => "音色加载失败，选择未变。请检查配置和网络后重试。"
                             };
                         }
-                        finally { pending = null; cancel.IsVisible = false; }
+                        finally { pending = null; if (Current()) cancel.IsVisible = false; }
                     });
-                    more = IconAction("M12 4 V20 M4 12 H20", "加载下一页音色", () => Load(true));
+                    box.DropDownOpened += (_, _) =>
+                    {
+                        var config = ReadConfig();
+                        config.Remove(key);
+                        if (previous == null || !JsonNode.DeepEquals(config, previous)) Load(false);
+                    };
+                    more = IconAction("M5 9 H19 M5 15 H19 M9 19 L12 22 L15 19", "加载下一页音色", () => Load(true));
                     more.IsEnabled = false;
                     var refresh = IconAction("M20 11 A8 8 0 1 0 18 17 M20 4 V11 H13", "刷新音色首页", () => Load(false));
-                    rows.Add(Stack(FieldRow("搜索音色", Columns("*,36", search, more)), summary));
-                    rows.Add(Stack(FieldRow(label, Columns("*,36,36", box, play, refresh)), hint));
+                    var find = IconAction("M17 10 A7 7 0 1 1 3 10 A7 7 0 1 1 17 10 M15 15 L22 22", "搜索音色", Filter);
+                    play.HorizontalAlignment = refresh.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right;
+                    rows.Add(Stack(FieldRow("会话音色", Columns("*,36,36", box, play, refresh)), hint));
+                    extrasPanel.Add(Stack(FieldRow("搜索音色", Columns("*,36,36", search, find, more)), summary));
                     continue;
                 }
                 if (!secret && spec["enum"] is JsonArray options)
                 {
-                    var names = options.Select(x => x!.GetValue<string>()).ToArray();
+                    var names = options.Select(x => x?.GetValue<string>() ?? throw new InvalidDataException()).ToArray();
                     if (names.Length == 0) throw new InvalidDataException();
                     int index = Array.IndexOf(names, value);
                     if (index < 0 && spec["default"] is JsonNode fallback)
@@ -274,14 +337,13 @@ internal sealed partial class MainWindow
                 else
                 {
                     bool multi = !secret && key is "welcomeText" or "instructions";
-                    TextBox box = multi ? new Arc.Textarea() : new Arc.Input
+                    TextBox box = multi ? new TextBox { AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap } : new TextBox
                     {
-                        Size = Arc.ControlSize.Small, Placeholder = secret ? "请输入密钥" : label,
+                        PlaceholderText = secret ? "请输入密钥" : label,
                         PasswordChar = secret ? '●' : '\0', RevealPassword = false, IsUndoEnabled = !secret
                     };
                     box.MinWidth = 140;
-                    if (multi) box.MinHeight = 64;
-                    else CompactField(box);
+                    CompactField(box);
                     box.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
                     box.Focusable = box.IsTabStop = true;
                     box.IsReadOnly = false;
@@ -315,10 +377,30 @@ internal sealed partial class MainWindow
                     editor.DetachedFromVisualTree += (_, _) => { editor.RevealPassword = false; UpdateIcon(); };
                     rows.Add(FieldRow(label, editor, reveal));
                 }
-                else rows.Add(FieldRow(label, field));
+                else (shared ? sharedRows : persistKey && key == "model" ? extrasPanel : rows).Add(FieldRow(shared ? key == "instructions" ? "系统提示词" : "欢迎语" : label, field));
             }
-            var apply = new Arc.Button { Content = "校验并保存" };
-            apply.Click += (_, _) => Track(async () =>
+            var initial = values.ToDictionary(pair => pair.Key, pair => pair.Value());
+            _rememberForm = () =>
+            {
+                var snapshot = new JsonObject();
+                foreach (var (key, read) in values)
+                {
+                    if (!secrets.Contains(key) && key is "welcomeText" or "instructions")
+                    {
+                        if (read() != initial[key]) _commonDraft[key] = read();
+                    }
+                    else snapshot[key] = read();
+                }
+                _drafts[draftKey] = snapshot;
+            };
+            const string check = "M4 12l5 5L20 6";
+            var apply = IconAction(check, "保存并使用");
+            apply.Background = Brush.Parse("#AC98FF");
+            apply.BorderBrush = Brush.Parse("#C7BDFF");
+            apply.Resources["ButtonBackgroundPointerOver"] = apply.BorderBrush;
+            apply.Resources["ButtonBackgroundPressed"] = Lavender;
+            apply.Content = Glyph(check, stroke: Brush.Parse("#19152B"));
+            apply.Click += async (_, _) => await Track("provider-configure", async () =>
             {
                 var config = ReadConfig();
                 if (required.Any(key => string.IsNullOrWhiteSpace(config[key]?.GetValue<string>())))
@@ -329,30 +411,87 @@ internal sealed partial class MainWindow
                 await using var validator = await Task.Run(() => PluginPeer.OpenAsync(selected, token: _window.Token));
                 if (!Current()) return;
                 var result = await validator.CallAsync("provider.configure", new() { ["config"] = config.DeepClone() }, token: _window.Token);
-                if (!Current() || result["valid"]?.GetValue<bool>() != true) throw new InvalidDataException();
+                if (!Current()) return;
+                if (result["valid"]?.GetValue<bool>() != true) throw new InvalidDataException();
                 string? Public(string key) => secrets.Contains(key) ? null : config[key]?.GetValue<string>();
-                Prefs.Voice[selected.Id] = new VoiceOptions(version, Public("model"), Public("welcomeText"), Public("instructions"), Public("voiceId"),
-                    persistKey ? config["apiKey"]?.GetValue<string>() : null);
+                StartupCrash.Stage = "provider-save";
+                var id = Public("voiceId");
+                var extras = saved?.Fields == null ? new Dictionary<string,string>() : new(saved.Fields);
+                foreach (var k in values.Keys)
+                    if (k is not ("model" or "voiceId" or "welcomeText" or "instructions" or "apiKey") && Public(k) is string v)
+                        extras[k] = v;
+                Prefs.Common = new(values.ContainsKey("welcomeText") ? Public("welcomeText") ?? "" : Prefs.Common?.WelcomeText,
+                    values.ContainsKey("instructions") ? Public("instructions") ?? "" : Prefs.Common?.Instructions);
+                foreach (var key in values.Keys) _commonDraft.Remove(key);
+                foreach (var k in initial.Keys) initial[k] = values[k]();
+                Prefs.Voice[selected.Id] = new VoiceOptions(version, Public("model"), saved?.WelcomeText, saved?.Instructions, id,
+                    persistKey ? config["apiKey"]?.GetValue<string>() : null)
+                {
+                    Extra = saved?.Extra, Fields = extras,
+                    VoiceName = id == null ? null : _voiceNames.GetValueOrDefault((selected.Id, id)) ??
+                        (saved?.VoiceId == id ? saved.VoiceName : null)
+                };
+                Prefs.ProviderId = selected.Id;
                 _validated = selected;
                 _config = config;
                 Save();
-                status.Text = _settings.Warning ?? (persistKey
-                    ? "已通过本地校验，密钥已明文保存。开启语音可能计费。"
-                    : "已通过本地校验，密钥仅本次有效。");
+                status.Text = persistKey ? "已通过本地校验。开启语音可能计费。" : "已通过本地校验。";
             });
+            StartupCrash.Stage = "provider-mount";
+            var probe = IconAction("M4 13h4l3-9 4 16 2-7h4", "未提供连接测试，仅支持本地校验");
+            probe.IsEnabled = false;
+            var actions = Columns("*,36,28", new Border(), probe, apply);
+            actions.Height = 38;
+            actions.Margin = new Avalonia.Thickness(0, -8, 0, -8);
+            rows.Add(actions);
+            fieldPanel.Children.Clear();
+            foreach (var row in rows) fieldPanel.Children.Add(row);
+            fieldPanel.IsVisible = true;
             form.Children.Clear();
-            form.Children.Add(Card(rows.ToArray()));
-            form.Children.Add(apply);
-            status.Text = persistKey ? "密钥将明文保存至启动目录 settings/settings.json，刷新音色不会启动通话。" : "密钥仅保留在本次内存中，刷新音色不会启动通话。";
+            load.IsVisible = false;
+            if (extrasPanel.Count > 0)
+            {
+                var extra = Stack(extrasPanel.ToArray());
+                extra.Margin = new Avalonia.Thickness(0, 8);
+                form.Children.Add(new Expander
+                {
+                    Header = Copy("更多供应商参数 · 按声明显示", 12, Muted),
+                    Background = Brushes.Transparent, BorderThickness = default,
+                    Content = Card(extra), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch
+                });
+            }
+            if (sharedRows.Count > 0)
+            {
+                form.Children.Add(Copy("公共设置 · 所有供应商"));
+                var sharedFields = Stack(sharedRows.ToArray());
+                sharedFields.Margin = new Avalonia.Thickness(0, 8);
+                form.Children.Add(new Expander
+                {
+                    Header = Copy("公共设置 · 欢迎语与系统提示词", 12, Muted),
+                    Background = Brushes.Transparent, BorderThickness = default,
+                    Content = Card(sharedFields), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch
+                });
+            }
+            status.Text = "字段和密钥仅在本机配置中读取；刷新音色不会启动通话。";
         });
-        return Stack(Card(Line("供应商", choice, load)), status, cancel, form);
+        load.Click += async (_, _) => await Describe();
+        load.IsVisible = false;
+        if (selected != null)
+        {
+            status.Text = "正在读取本地配置字段…";
+            form.Loaded += async (_, _) => { if (!fieldPanel.IsVisible) await Describe(); };
+        }
+        if (selected == null) status.Text = "选择供应商后自动读取本地配置字段。";
+        load.Margin = new Avalonia.Thickness(8, 0, 0, 0);
+        var inputs = Stack(Columns("98,*,Auto", Copy("供应商"), choice, load), fieldPanel);
+        inputs.Margin = new Avalonia.Thickness(0, 8);
+        return Stack(status, Heading("语音服务"), Card(inputs), cancel, form);
     }
 
     private static Control FieldRow(string label, Control field, Control? action = null)
     {
-        var row = Stack(Copy(label), action == null ? field : Columns("*,36", field, action));
-        row.Margin = new Avalonia.Thickness(0, 6);
-        return row;
+        if (action != null) action.Margin = new Avalonia.Thickness(8, 0, 0, 0);
+        return Columns("98,*,Auto", Copy(label), field, action ?? new Border());
     }
 
     private static bool IsBundledMoss(Plugin plugin) => plugin.Id == "moss" &&
@@ -363,37 +502,38 @@ internal sealed partial class MainWindow
 
     private async Task RestoreAndStart(Plugin provider, VoiceOptions saved, CancellationToken token)
     {
-
-
-        int generation = _generation;
-        bool Current() => !token.IsCancellationRequested && !_closing && generation == _generation && SelectedProvider == provider && _snapshot.State == "idle";
-        try
+        VoiceLog.Mark(VoiceStage.Restore);
+        void CheckCurrent()
         {
-            var config = new JsonObject { ["apiKey"] = saved.ApiKey };
-            if (saved.Model != null) config["model"] = saved.Model;
-            if (saved.WelcomeText != null) config["welcomeText"] = saved.WelcomeText;
-            if (saved.Instructions != null) config["instructions"] = saved.Instructions;
-            if (saved.VoiceId != null) config["voiceId"] = saved.VoiceId;
-            await using (var peer = await PluginPeer.OpenAsync(provider, token: token))
-            {
-                var desc = await peer.CallAsync("provider.describe", new(), token: token);
-                if (!Current()) return;
-                peer.CheckIdentity(desc, false);
-                var fields = desc["configSchema"]?["properties"]?.AsObject();
-                if (desc["configVersion"]?.GetValue<int>() != saved.Version || fields == null ||
-                    fields["apiKey"]?["format"]?.GetValue<string>() != "secret" ||
-                    fields.ContainsKey("endpoint") || fields.ContainsKey("url"))
-                    throw new InvalidDataException();
-                var reply = await peer.CallAsync("provider.configure", new() { ["config"] = config.DeepClone() }, token: token);
-                if (reply["valid"]?.GetValue<bool>() != true) throw new InvalidDataException();
-            }
-            if (!Current()) return;
-            _validated = provider;
-            _config = config;
-            await _voice.StartAsync(provider, config, _catalog.For("tools").Where(t => Prefs.EnabledTools.Contains(t.Id)).ToArray());
+            token.ThrowIfCancellationRequested();
+            if (_closing || FormProvider != provider || _voice.Current.State != "idle" ||
+                !Prefs.Voice.TryGetValue(provider.Id, out var current) || current != saved)
+                throw new InvalidDataException();
         }
-        catch (Exception) { if (Current()) Navigate(1); }
-
+        var config = new JsonObject { ["apiKey"] = saved.ApiKey };
+        if (saved.Model != null) config["model"] = saved.Model;
+        var common = Prefs.Resolve(saved);
+        if (common.WelcomeText != null) config["welcomeText"] = common.WelcomeText;
+        if (!string.IsNullOrWhiteSpace(common.Instructions)) config["instructions"] = common.Instructions;
+        if (saved.VoiceId != null) config["voiceId"] = saved.VoiceId;
+        await using (var peer = await PluginPeer.OpenAsync(provider, token: token))
+        {
+            var desc = await peer.CallAsync("provider.describe", new(), token: token);
+            CheckCurrent();
+            peer.CheckIdentity(desc, false);
+            var fields = desc["configSchema"]?["properties"]?.AsObject();
+            if (desc["configVersion"]?.GetValue<int>() != saved.Version || fields == null ||
+                fields["apiKey"]?["format"]?.GetValue<string>() != "secret" ||
+                fields.ContainsKey("endpoint") || fields.ContainsKey("url"))
+                throw new InvalidDataException();
+            var reply = await peer.CallAsync("provider.configure", new() { ["config"] = config.DeepClone() }, token: token);
+            if (reply["valid"]?.GetValue<bool>() != true) throw new InvalidDataException();
+        }
+        CheckCurrent();
+        VoiceLog.Mark(VoiceStage.ConfigReady);
+        _validated = provider;
+        _config = config;
+        await _voice.StartAsync(provider, config, _catalog.For("tools").Where(t => Prefs.EnabledTools.Contains(t.Id)).ToArray());
     }
 
     private static async Task FetchVoicePage(Plugin provider, JsonObject config,

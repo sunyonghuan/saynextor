@@ -71,9 +71,9 @@ internal sealed partial class MainWindow
                     Navigate(4);
                     Close();
                     await Task.Delay(300);
-                    Console.WriteLine($"visible={IsVisible} tray={tray?.IsVisible} closing={_closing}");
+                    Console.WriteLine($"visible={IsVisible} tray={CanHideToTray()} closing={_closing}");
                 }
-                if (IsVisible || _closing || tray?.IsVisible != true || _capture != null || child.HasExited)
+                if (IsVisible || _closing || CanHideToTray() != true || _capture != null || child.HasExited)
                     throw new Exception("Background");
                 if (Environment.GetEnvironmentVariable("CASE") == "exit") break;
                 child.Kill(); // Only the retained Process returned by this peer's Process.Start.

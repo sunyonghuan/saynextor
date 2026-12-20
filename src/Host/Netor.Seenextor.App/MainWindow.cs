@@ -4,24 +4,29 @@ using Avalonia;
 using Avalonia.VisualTree;
 using Avalonia.Automation;
 using Avalonia.Controls;
-using Arc = TKCode.Arc;
-using Button = TKCode.Arc.Button;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using static Netor.Seenextor.App.Ui;
 
 namespace Netor.Seenextor.App;
 
-internal sealed partial class MainWindow : Arc.ArcWindow
+internal sealed partial class MainWindow : Window
 {
-    private static readonly string[] Titles = ["概述", "语音供应商", "工具插件", "动画表现", "设置"];
+    private static readonly string[] Titles = ["概述", "语音设置", "工具插件", "动画表现", "使用统计", "设置"];
     private readonly Border[] _nav = new Border[Titles.Length];
-    private readonly ScrollViewer _body = new() { Margin = new Thickness(16, 34, 16, 0) };
+    private readonly ScrollViewer _body = new() { Margin = new Thickness(16, 34, 16, 12) };
     private readonly TextBlock _notice = Copy("", 12, Muted);
     private VoicePose _pose;
     private readonly LocalSettings _settings = new();
     private Preferences Prefs => _settings.Value;
-    private bool _still => Prefs.PauseMotion;
+    private bool _still => Prefs.PauseMotion || ReducedMotion();
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")]
+    private static extern int AnimationPolicy(uint action, uint size, out int enabled, uint flags);
+
+    private static bool ReducedMotion() => OperatingSystem.IsWindows() &&
+        AnimationPolicy(0x1042, 0, out int enabled, 0) != 0 && enabled == 0;
     private readonly PluginCatalog _catalog;
 
     private void Save()
@@ -33,9 +38,9 @@ internal sealed partial class MainWindow : Arc.ArcWindow
     private readonly Grid _surface = new();
     private static readonly RadialGradientBrush Halo = new()
     {
-        Center = new RelativePoint(.72, .12, RelativeUnit.Relative),
-        GradientOrigin = new RelativePoint(.72, .12, RelativeUnit.Relative),
-        GradientStops = { new GradientStop(Color.Parse("#302957"), 0), new GradientStop(CanvasColor.Color, 1) }
+        Center = new RelativePoint(.72, .21, RelativeUnit.Relative),
+        GradientOrigin = new RelativePoint(.72, .21, RelativeUnit.Relative),
+        GradientStops = { new GradientStop(Color.Parse("#177769E8"), 0), new GradientStop(Colors.Transparent, 1) }
     };
 
     public MainWindow()
@@ -43,28 +48,33 @@ internal sealed partial class MainWindow : Arc.ArcWindow
         var bundled = Path.Combine(AppContext.BaseDirectory, "plugins");
         // User-installed plugins remain independent of portable preferences.
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        _catalog = Path.IsPathFullyQualified(local)
+        bool isolated = Environment.GetEnvironmentVariable("SEENEXTOR_BUNDLED_ONLY") == "1";
+        _catalog = !isolated && Path.IsPathFullyQualified(local)
             ? new PluginCatalog(bundled, Path.Combine(local, "Seenextor", "plugins"))
             : new PluginCatalog(bundled);
+        FontFamily = new FontFamily("Segoe UI, Microsoft YaHei");
+        FontSize = 13;
+        UseLayoutRounding = false;
         Title = "Seenextor";
+        using (var image = typeof(MainWindow).Assembly.GetManifestResourceStream(
+            OperatingSystem.IsWindows() ? "Assets/Seenextor.ico" : "Assets/Seenextor.png"))
+            Icon = new WindowIcon(image!);
+        AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key != Key.Q || e.KeyModifiers != KeyModifiers.Control) return;
+            e.Handled = true;
+            RequestExit();
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         Width = 880;
         Height = 610;
         MinWidth = 620;
         MinHeight = 420;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        ExtendClientAreaToDecorationsHint = true;
-        ExtendClientAreaTitleBarHeightHint = 34;
-        TitleBar = new Arc.TitleBar
-        {
-            Title = string.Empty,
-            Height = 34,
-            MinHeight = 0,
-            Background = Brushes.Transparent,
-            CaptionButtons = Arc.TitleBarCaptionButtons.Drawn,
-            ShowTopmostButton = true,
-            BorderThickness = default
-        };
-        TransparencyLevelHint = [WindowTransparencyLevel.Transparent];
+        AutomationProperties.SetName(this, "Seenextor");
+        WindowDecorations = WindowDecorations.None;
+        ExtendClientAreaToDecorationsHint = false;
+        ExtendClientAreaTitleBarHeightHint = 0;
+        TransparencyLevelHint = [WindowTransparencyLevel.AcrylicBlur, WindowTransparencyLevel.Blur, WindowTransparencyLevel.None];
         Grid settings = new();
         var menu = new StackPanel { Spacing = 5, Margin = new Thickness(6, 40, 6, 8) };
         for (int i = 0; i < Titles.Length; i++)
@@ -72,12 +82,10 @@ internal sealed partial class MainWindow : Arc.ArcWindow
             int page = i;
             var entry = new Button
             {
-                Content = Across(Glyph(Symbols[i], 18), Copy(Titles[i])),
-                Size = Arc.ControlSize.Small,
-                Variant = Arc.ButtonVariant.Ghost,
+                Background = Brushes.Transparent, BorderThickness = default,
                 MinHeight = 0,
                 Height = 32,
-                Padding = new Thickness(10, 0),
+                Padding = new Thickness(11, 0),
                 CornerRadius = Compact,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Left
@@ -89,7 +97,11 @@ internal sealed partial class MainWindow : Arc.ArcWindow
             {
                 CornerRadius = Compact, BorderThickness = new Thickness(2, 0, 0, 0), IsHitTestVisible = false
             };
-            marker.Background = Selected;
+            marker.Background = new LinearGradientBrush
+            {
+                EndPoint = new RelativePoint(1, .17, RelativeUnit.Relative),
+                GradientStops = { new GradientStop(Color.Parse("#E2484169"), 0), new GradientStop(Selected.Color, 1) }
+            };
             marker.BorderBrush = Lavender;
             _nav[i] = marker;
             var item = new Grid { Children = { marker, entry } };
@@ -101,7 +113,11 @@ internal sealed partial class MainWindow : Arc.ArcWindow
         Grid.SetRow(settings, 1);
         var rail = new Border
         {
-            Background = Rail, BorderBrush = Rule, BorderThickness = new Thickness(0, 0, 1, 0),
+            Background = new LinearGradientBrush
+            {
+                EndPoint = new RelativePoint(.78, .95, RelativeUnit.Relative),
+                GradientStops = { new GradientStop(Color.Parse("#4B3C3B55"), 0), new GradientStop(Rail.Color, .35) }
+            }, BorderBrush = Rule, BorderThickness = new Thickness(0, 0, 1, 0),
             Child = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), Children = { menu, settings } }
         };
         _surface.Children.Add(_body);
@@ -109,28 +125,52 @@ internal sealed partial class MainWindow : Arc.ArcWindow
         var footer = new Border
         {
             Background = StatusBar, BorderBrush = Rule, BorderThickness = new Thickness(0, 1, 0, 0),
-            Padding = new Thickness(12, 0),
-            Child = Columns("Auto,*", Copy("Seenextor   0.0.1     ·     本地设置", 12, Muted), _notice)
+            Padding = new Thickness(12, 0, 18, 0),
+            Child = Columns("Auto,*", Copy("Seenextor　·　桌面语音助理", 12, Muted), _notice)
         };
+        _notice.Foreground = Lavender;
         _notice.HorizontalAlignment = HorizontalAlignment.Right;
         Grid.SetRow(footer, 1);
-        Background = CanvasColor;
-        // Reclaim the title presenter's slot for the backgrounds only.
-        Content = new Grid
+        Background = Brushes.Transparent;
+        var sheen = new LinearGradientBrush
         {
-            Margin = new Thickness(0, -34, 0, 0),
-            RowDefinitions = new RowDefinitions("*,24"),
-            Children = { main, footer }
+            StartPoint = new RelativePoint(0, .18, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(1, .82, RelativeUnit.Relative),
+            GradientStops = { new GradientStop(Color.Parse("#17EEF1FA"), 0),
+                new GradientStop(Color.Parse("#00EEF1FA"), .24), new GradientStop(Color.Parse("#00EEF1FA"), .54),
+                new GradientStop(Color.Parse("#0AEEF1FA"), .66), new GradientStop(Color.Parse("#00EEF1FA"), .663) }
         };
+        var frame = new Border { Margin = new Thickness(3), BoxShadow = BoxShadows.Parse("0 0 0 1 #340E1119, inset 0 0 8 #09CBD2E5"), CornerRadius = new CornerRadius(5),
+            BorderThickness = new Thickness(1), BorderBrush = new SolidColorBrush(Color.Parse("#42EEF1FA")), IsHitTestVisible = false };
+        Grid.SetRowSpan(frame, 2);
+        var shell = new Grid
+        {
+            Background = sheen, Margin = new Thickness(1),
+            RowDefinitions = new RowDefinitions("*,24"),
+            Children = { main, footer, frame }
+        };
+        var rim = new Border
+        {
+            IsHitTestVisible = false, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1),
+            BorderBrush = new LinearGradientBrush
+            {
+                EndPoint = new RelativePoint(.35, 1, RelativeUnit.Relative),
+                GradientStops = { new GradientStop(Color.Parse("#ADEEF1FA"), 0),
+                    new GradientStop(Color.Parse("#76CBD2E5"), .55), new GradientStop(Color.Parse("#83BAA9FF"), 1) }
+            }
+        };
+        InstallChrome(shell, frame, rim);
         Opened += (_, _) =>
         {
-            if (TitleBar.GetVisualParent() is Control presenter) presenter.ZIndex = 1;
-            CaptionHints();
+            if (!_still && Content is Control root) Enter(root, 180, 5, 0, .992);
         };
         PropertyChanged += (_, e) =>
         {
             if (e.Property == WindowStateProperty && WindowState == WindowState.Minimized) StopTest();
-            if (e.Property == TopmostProperty || e.Property == WindowStateProperty) CaptionHints();
+        };
+        _notice.PropertyChanged += (_, e) =>
+        {
+            if (!_still && e.Property == TextBlock.TextProperty && IsVisible) Enter(_notice, 110, 2, 0, 1);
         };
         BindVoice();
         Navigate(0);
@@ -138,62 +178,98 @@ internal sealed partial class MainWindow : Arc.ArcWindow
 
     private void Navigate(int page)
     {
+        if (_closing) return;
+        if (page == 1) StartupCrash.Stage = "provider-navigation";
+        else if (StartupCrash.Stage.StartsWith("provider-", StringComparison.Ordinal)) StartupCrash.Stage = "opened";
         for (int i = 0; i < _nav.Length; i++)
+        {
             _nav[i].IsVisible = i == page;
+            var item = (Grid)_nav[i].Parent!;
+            var button = (Button)item.Children[1];
+            button.Opacity = i == page ? 1 : .98;
+            var color = i == page ? new SolidColorBrush(Color.Parse("#D5CAFF")) : Ink;
+            button.Content = Columns("28,Auto", new Border { Width = 18, HorizontalAlignment = HorizontalAlignment.Left,
+                Child = Glyph(Symbols[i], 18, color) }, new TextBlock { Text = Titles[i], Foreground = color,
+                    FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
+        }
         StopTest();
         _wakeLabel = null;
         _testButton = null;
+        _rememberForm?.Invoke();
+        _rememberForm = null;
+        bool changed = page != _page;
         _page = page;
         _generation++;
         _meter = null;
-        _surface.Background = page == 0 ? Halo : CanvasColor;
-        _notice.Text = _settings.Warning ?? $"隔离 {_catalog.Issues.Count} 项（详见设置）";
+        _surface.Background = page switch
+        {
+            0 => Halo,
+            4 => new LinearGradientBrush
+            {
+                EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+                GradientStops = { new GradientStop(Color.Parse("#30121620"), 0), new GradientStop(Color.Parse("#73121620"), 1) }
+            },
+            _ => Brushes.Transparent
+        };
+        _body.Margin = new Thickness(16, page == 0 ? 0 : 34, 16, page == 4 ? 6 : 12);
+        _notice.Text = _settings.Warning ?? (_catalog.Issues.Count == 0 ? "" : $"隔离 {_catalog.Issues.Count} 项（详见设置）");
         Control view = page switch
         {
             0 => Overview(),
             1 => Provider(),
             2 => Tools(),
             3 => AnimationPage(),
+            4 => Usage(),
             _ => Settings()
         };
         var title = Copy(Titles[page], 16);
-        title.FontWeight = FontWeight.SemiBold;
+        title.FontWeight = FontWeight.Bold;
+        Control headerAction = Copy("0.0.1　/　本地设置", 12, Muted);
+        if (page == 5)
+        {
+            var exit = new Button
+            {
+                Content = "完全退出　Ctrl+Q", VerticalAlignment = VerticalAlignment.Center,
+                Padding = new Thickness(12, 4), CornerRadius = Compact
+            };
+            AutomationProperties.SetName(exit, "完全退出");
+            exit.Click += (_, _) => RequestExit();
+            headerAction = exit;
+        }
         var header = new Border
         {
-            Height = 38, BorderBrush = Rule, BorderThickness = new Thickness(0, 0, 0, 1),
-            Child = title
+            Height = 41, BorderBrush = Rule, BorderThickness = new Thickness(0, 0, 0, 1),
+            Child = Columns("*,Auto", title, headerAction)
         };
-        var content = page == 0 ? view : Stack(header, view);
+        header.Margin = new Thickness(0, 0, 0, 2);
+        var content = page is 0 or 4 ? view : Stack(header, view);
+        if (page == 1) StartupCrash.Stage = "provider-attach";
         _body.Content = content;
-        if (!_still)
+        if (!_still && changed)
         {
-            content.Opacity = .25;
-            content.Transitions = new Avalonia.Animation.Transitions
-            {
-                new Avalonia.Animation.DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(160) }
-            };
-            content.Opacity = 1;
+            Enter(content, 160, 4, .25, 1);
+            foreach (var ring in content.GetVisualDescendants().OfType<SoundRing>()) Enter(ring, 210, 0, .4, .97);
         }
         _body.Offset = default;
+        if (page == 1) StartupCrash.Stage = "provider-page";
     }
 
-    private void CaptionHints()
+    private static void Enter(Control view, int ms, double distance, double opacity, double scale)
     {
-        if (TitleBar is null) return;
-        foreach (var part in TitleBar.GetVisualDescendants().OfType<Control>())
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var move = new TranslateTransform();
+        var zoom = new ScaleTransform();
+        view.RenderTransform = new TransformGroup { Children = { zoom, move } };
+        bool Tick()
         {
-            string? tip = part.Name switch
-            {
-                "PART_TopmostButton" => Topmost ? "取消置顶" : "窗口置顶",
-                "PART_MaximizeButton" => WindowState == WindowState.Maximized ? "还原" : "最大化",
-                "PART_MinimizeButton" => "最小化",
-                "PART_CloseButton" => "关闭",
-                _ => null
-            };
-            if (tip == null) continue;
-            ToolTip.SetTip(part, tip);
-            ToolTip.SetShowDelay(part, 400);
-            AutomationProperties.SetName(part, tip);
+            double remaining = Math.Pow(Math.Max(0, 1 - clock.Elapsed.TotalMilliseconds / ms), 3);
+            view.Opacity = 1 - (1 - opacity) * remaining;
+            move.Y = distance * remaining;
+            zoom.ScaleX = zoom.ScaleY = 1 - (1 - scale) * remaining;
+            return remaining > 0 && view.IsAttachedToVisualTree();
         }
+        Tick();
+        Avalonia.Threading.DispatcherTimer.Run(Tick, TimeSpan.FromMilliseconds(16));
     }
+
 }

@@ -2,7 +2,11 @@ using System.Text.Json.Nodes;
 
 namespace Netor.Seenextor.Animations.Atom;
 
-internal sealed record View(string State, string Connection, double Level, string Text, int? Tools);
+internal sealed record View(string State, string Connection, double Level, string Text, int? Tools, long WakeUntil, double Output)
+{
+    internal bool Waking(long now) => State == "idle" && now < WakeUntil;
+    internal double MotionLevel => State switch { "speaking" => Output, "listening" => Level, _ => 0 };
+}
 
 // Owned by the pipe reader. Only immutable views cross into the renderer.
 internal sealed class AtomState
@@ -22,13 +26,13 @@ internal sealed class AtomState
     internal bool WakePending => wakeUntil > Environment.TickCount64;
     internal double OutputLevel { get; private set; }
     private readonly Dictionary<string, (long Seq, long Revision)> marks = new();
-    private long floor = -1, boundary;
+    private long floor = -1, boundary, playbackBoundary;
     private string? session, response;
     private string state = "idle", connection = "", text = "";
     private bool locked;
     private double level;
     private int? tools;
-    internal View Current => new(state, connection, level, state == "speaking" ? text : "", tools);
+    internal View Current => new(state, connection, level, state == "speaking" ? text : "", tools, wakeUntil, OutputLevel);
 
     internal void Restore(JsonObject result)
     {
@@ -89,7 +93,11 @@ internal sealed class AtomState
                          (session != null || next != "starting"))) return;
                 if (next is not ("idle" or "starting" or "listening" or "thinking" or "speaking" or "stopping" or "recovering")) return;
                 wakeUntil = 0;
-                if (next != "speaking" || response != body["responseId"]?.GetValue<string>()) OutputLevel = 0;
+                if (state != "speaking" || next != "speaking" || response != body["responseId"]?.GetValue<string>())
+                {
+                    playbackBoundary = revision;
+                    OutputLevel = 0;
+                }
                 var run = next is "thinking" or "speaking" ? body["responseId"]?.GetValue<string>() : null;
                 if (session != id || response != run || next is "idle" or "stopping" or "recovering")
                 {
@@ -102,7 +110,7 @@ internal sealed class AtomState
                 return;
         }
         if (session == null || session != id || state is "stopping" or "recovering") return;
-        if (topic == "audio.output.level" && state == "speaking" && revision >= boundary &&
+        if (topic == "audio.output.level" && state == "speaking" && revision >= playbackBoundary &&
             body["level"] is JsonValue sample && sample.TryGetValue<double>(out var output) && output is >= 0 and <= 1)
             OutputLevel = output;
         if (topic == "audio.level" && body["level"] is JsonValue v && v.TryGetValue<double>(out var value) && value is >= 0 and <= 1)

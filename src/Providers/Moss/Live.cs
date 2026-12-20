@@ -1,6 +1,8 @@
 using System.Net.WebSockets;
 using System.Buffers.Binary;
 
+using Netor.Seenextor.Core;
+
 namespace Netor.Seenextor.Providers.Moss;
 
 // One owner for the socket writer, audio devices and run state. One pending receive.
@@ -81,6 +83,13 @@ internal sealed partial class Live(Request start, Action<string, string?, JsonOb
         }
     }
 
+    private VoiceStage phase = VoiceStage.Start;
+    private void Phase(VoiceStage value, string? error = null)
+    {
+        phase = value;
+        if (probe == null) VoiceLog.Mark(value, error);
+    }
+
     private async Task Initialize(CancellationToken token)
     {
         var c = Config(start.Payload);
@@ -88,13 +97,16 @@ internal sealed partial class Live(Request start, Action<string, string?, JsonOb
         ws.Options.SetRequestHeader("Authorization", "Bearer " + c.Need("apiKey"));
         string model = c.Str("model") ?? "moss-live-1.1";
         if (probe != null) probe["connectStarted"] = true;
+        Phase(VoiceStage.Connect);
         await ws.ConnectAsync(new Uri("wss://api.mosi.cn/v1/realtime?model=" + model), token);
         if (probe != null) probe["connected"] = true;
+        Phase(VoiceStage.Attach);
         await Control(new() { ["action"] = "attach_session" }, token);
         if (probe != null) probe["attachSent"] = true;
         RemoteId = (await Expect("session_attached", token)).Need("session_id");
         if (c.Str("voiceId") is string voice)
         {
+            Phase(VoiceStage.Voice);
             await Control(new() { ["action"] = "change_voice", ["voice_name"] = voice }, token);
             var changed = await Expect("voice_changed", token);
             if (changed.Str("name") != voice || (changed["error"] != null && changed.Str("error") != ""))
@@ -103,13 +115,16 @@ internal sealed partial class Live(Request start, Action<string, string?, JsonOb
         }
         if (c.Str("instructions") is string rules && !string.IsNullOrWhiteSpace(rules))
         {
+            Phase(VoiceStage.Instructions);
             await Control(new() { ["action"] = "session.update", ["session"] = new JsonObject { ["instructions"] = rules } }, token);
             var data = await Expect("session.updated", token);
             if (data["error"] != null && data.Str("error") != "") throw new Fault("invalid_argument", "instructions");
         }
         token.ThrowIfCancellationRequested();
+        Phase(VoiceStage.Tools);
         await ConfigureTools(token);
         token.ThrowIfCancellationRequested();
+        Phase(VoiceStage.Device);
         if (probe == null) audio.Start();
         token.ThrowIfCancellationRequested();
     }
@@ -119,13 +134,16 @@ internal sealed partial class Live(Request start, Action<string, string?, JsonOb
         var welcome = start.Payload["config"]!.AsObject().Str("welcomeText") ?? "你好，我是小未来，有什么可以帮你？";
         if (!string.IsNullOrWhiteSpace(welcome))
         {
+            Phase(VoiceStage.Welcome);
             await Control(new()
             {
                 ["action"] = "response.create",
                 ["event_id"] = "welcome-" + Guid.NewGuid().ToString("N"),
                 ["response"] = new JsonObject { ["speech"] = welcome, ["interrupt"] = false }
             }, token);
+            Phase(VoiceStage.WelcomeSent);
         }
+        else Phase(VoiceStage.WelcomeDisabled);
     }
 
     private async Task Run()
@@ -138,9 +156,11 @@ internal sealed partial class Live(Request start, Action<string, string?, JsonOb
             Connection("connecting");
             await Initialize(init.Token);
             active = true;
+            Phase(VoiceStage.Connected);
             Connection("connected");
             start.Reply(new() { ["state"] = "listening" });
             await Welcome(stop.Token);
+            Phase(VoiceStage.AwaitAudio);
             await Pump();
         }
         catch (Exception ex)
@@ -150,6 +170,7 @@ internal sealed partial class Live(Request start, Action<string, string?, JsonOb
                 ws.HttpStatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden ? new Fault("auth_failed") :
                 ex as Fault ?? new Fault(ex is OperationCanceledException ? "timeout" :
                     ex is WebSocketException or IOException or HttpRequestException ? "network_error" : "protocol_error");
+            if (!stop.IsCancellationRequested) Phase(phase, error.Message);
         }
         finally
         {

@@ -115,6 +115,11 @@ internal sealed partial class Live
             if (run != c.Run || turn != c.Turn || done || pcm.Length == 0 || pcm.Length % 2 != 0 ||
                 outstanding + pcm.Length > 2 * Limit) throw new Fault("protocol_error");
             audio.Play(pcm);
+            if (pcm.Length > 0 && phase == Netor.Seenextor.Core.VoiceStage.AwaitAudio)
+            {
+                Phase(Netor.Seenextor.Core.VoiceStage.FirstAudioQueued);
+                phase = Netor.Seenextor.Core.VoiceStage.Stream;
+            }
             Meter?.QueuePcm(pcm);
             outstanding += pcm.Length;
             chunks.Enqueue((c.Chunk, pcm.Length));

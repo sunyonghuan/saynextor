@@ -1,7 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Threading;
 using Netor.Seenextor.Core;
-using Arc = TKCode.Arc;
 
 namespace Netor.Seenextor.App;
 
@@ -12,17 +11,26 @@ internal sealed partial class MainWindow
     private Task _released = Task.CompletedTask;
     private bool _testing;
     private TextBlock? _wakeLabel;
-    private Arc.Button? _testButton;
+    private Button? _testButton;
     private string _wakeState = "已释放", _testResult = "";
     private bool Idle => !_closing && _launch == null && _voice.Current.State == "idle";
+
+    private string WakeText => _testResult == "" && _wakeState == "已释放"
+        ? "点击麦克风，测试当前唤醒词" : _testResult + _wakeState;
 
     private void WakeStatus(string state)
     {
         _wakeState = state;
         if (_closing) return;
         if (_page == 0 && Idle) UpdateLevel();
-        if (_wakeLabel != null) _wakeLabel.Text = _testResult + state;
-        if (_testButton != null) _testButton.Content = _testing ? "停止" : "测试唤醒词";
+        if (_wakeLabel != null) _wakeLabel.Text = WakeText;
+        if (_testButton != null)
+        {
+            var label = _testing ? "停止" : "测试唤醒词";
+            _testButton.Content = Ui.Glyph(_testing ? Ui.Stop : Ui.Mic);
+            Avalonia.Automation.AutomationProperties.SetName(_testButton, label);
+            ToolTip.SetTip(_testButton, label);
+        }
         UpdateTray();
     }
 
@@ -90,6 +98,7 @@ internal sealed partial class MainWindow
         else if (error != null) WakeStatus(error);
         else if (Idle && Prefs.Standby && Prefs.WakeConsent && !string.IsNullOrWhiteSpace(hit))
         {
+            VoiceLog.Mark(VoiceStage.Wake);
             _voice.Events.WakeDetected();
             BeginVoice(true);
         }
@@ -106,12 +115,14 @@ internal sealed partial class MainWindow
         if (!Idle) return;
         if (_previewTask is { IsCompleted: false })
         {
+            VoiceLog.Mark(VoiceStage.PreviewBusy);
             if (_meter != null) _meter.Text = "试听中，请稍后重试";
             if (automatic) { _voice.Events.ResetWake(); Listen(); }
             return;
         }
         using var attempt = CancellationTokenSource.CreateLinkedTokenSource(_window.Token);
         _launch = attempt;
+        string? failure = null;
         var provider = SelectedProvider;
         CancelCapture();
         WakeStatus("启动中");
@@ -121,15 +132,28 @@ internal sealed partial class MainWindow
         try
         {
             await _released;
+            VoiceLog.Mark(VoiceStage.Released);
             if (attempt.IsCancellationRequested || provider != SelectedProvider || _voice.Current.State != "idle") return;
             if (provider != null && provider == _validated && _config != null)
+            {
+                VoiceLog.Mark(VoiceStage.ConfigReady);
                 await _voice.StartAsync(provider, _config, _catalog.For("tools").Where(t => Prefs.EnabledTools.Contains(t.Id)).ToArray());
+            }
             else if (provider != null && IsBundledMoss(provider) && Prefs.Voice.TryGetValue(provider.Id, out var saved) && !string.IsNullOrWhiteSpace(saved?.ApiKey))
                 await RestoreAndStart(provider, saved, attempt.Token);
-            else if (!automatic) Navigate(1);
-            else _notice.Text = "请先配置语音供应商";
+            else
+            {
+                VoiceLog.Mark(VoiceStage.ConfigMissing, "invalid_argument");
+                failure = "当前目录未配置语音，请在供应商页校验并保存";
+                if (!automatic) Navigate(1);
+            }
         }
-        catch (Exception) { if (!_closing) _notice.Text = "启动失败，请检查供应商配置"; }
+        catch (OperationCanceledException) when (attempt.IsCancellationRequested) { VoiceLog.Mark(VoiceStage.RestoreCancelled); }
+        catch (Exception ex)
+        {
+            VoiceLog.Mark(VoiceStage.Restore, ex is InvalidDataException ? "invalid_argument" : ex.Message);
+            failure = "启动失败，请检查供应商配置";
+        }
         finally
         {
             if (automatic) _voice.Events.ResetWake();
@@ -138,6 +162,7 @@ internal sealed partial class MainWindow
             _operations.Remove(done.Task);
             if (Idle && _capture == null) Listen();
             if (!_closing && (_page == 0 || (_page == 1 && Idle))) Navigate(_page);
+            if (!_closing && failure != null) _notice.Text = failure;
             UpdateTray();
         }
     }

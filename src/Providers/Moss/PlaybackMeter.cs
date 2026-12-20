@@ -19,6 +19,8 @@ internal sealed class PlaybackMeter
     internal double? Poll(uint remaining, long now)
     {
         if (remaining > pending || (remaining & 1) != 0) throw new InvalidDataException();
+        // Drain supersedes even a peak still waiting for its 50 ms slot.
+        if (remaining == 0) return Reset();
         while (pending > remaining)
         {
             var pcm = fifo.Peek();
@@ -33,8 +35,7 @@ internal sealed class PlaybackMeter
             sampled = true;
             if (offset == pcm.Length) { fifo.Dequeue(); offset = 0; }
         }
-        // An empty FIFO with no new samples is a terminal zero, not a regular update.
-        if (!sampled) return remaining == 0 ? Reset() : null;
+        if (!sampled) return null;
         if (now < next) return null;
         next = now + 50;
         double level = peak / 32768d;
