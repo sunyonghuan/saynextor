@@ -77,12 +77,13 @@ internal sealed class Equalizer : Control
     private double tick;
     private bool attached;
 
-    public Equalizer(Func<bool>? animate = null, int size = 16, IBrush? stroke = null)
+    public Equalizer(Func<bool>? animate = null, int size = 16, IBrush? stroke = null, int interval = 50)
     {
         this.animate = animate ?? (() => true);
         Width = Height = size;
         Stroke = stroke ?? Lavender;
         IsHitTestVisible = false;
+        timer.Interval = TimeSpan.FromMilliseconds(interval);
         timer.Tick += (_, _) => { tick++; InvalidateVisual(); };
     }
 
@@ -117,6 +118,75 @@ internal sealed class Equalizer : Control
             double bar = h * (0.25 + 0.3 * (phase + 1) / 2);
             double x = w * (0.18 + i * 0.215);
             context.DrawLine(pen, new Point(x, (h - bar) / 2), new Point(x, (h + bar) / 2));
+        }
+    }
+}
+
+// Soft rings that leave the live overview button. Drawn behind the button itself so the
+// control keeps its 28 DIP size while the motion carries the state. Stops off-screen.
+internal sealed class TalkHalo : Control
+{
+    private readonly Func<bool> live;
+    private readonly Func<bool> animate;
+    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(50) };
+    private double tick, energy;
+
+    public TalkHalo(Func<bool> live, Func<bool> animate)
+    {
+        this.live = live;
+        this.animate = animate;
+        Width = Height = 44;
+        ClipToBounds = false;
+        IsHitTestVisible = false;
+        timer.Tick += (_, _) =>
+        {
+            tick++;
+            energy += ((live() ? 1 : 0) - energy) * 0.25;
+            if (!live() && energy < 0.02) { energy = 0; timer.Stop(); }
+            InvalidateVisual();
+        };
+    }
+
+    // Called when the session state flips; the timer only runs while a ring is visible.
+    public void Notify()
+    {
+        if (live())
+        {
+            energy = Max(energy, animate() ? 0.35 : 1);
+            if (animate() && !timer.IsEnabled) timer.Start();
+        }
+        InvalidateVisual();
+    }
+
+    protected override void OnAttachedToVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        Notify();
+    }
+
+    protected override void OnDetachedFromVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        timer.Stop();
+    }
+
+    public override void Render(DrawingContext context)
+    {
+        if (energy <= 0.01) return;
+        if (live() && animate() && !timer.IsEnabled) timer.Start();
+        var center = new Point(Bounds.Width / 2, Bounds.Height / 2);
+        double max = Min(Bounds.Width, Bounds.Height) / 2 - 1;
+        // Two rings on one 1.2 s phase, half a cycle apart. Reduced motion keeps a still pair.
+        bool moving = animate();
+        for (int i = 0; i < 2; i++)
+        {
+            double phase = moving ? (tick / 24 + i * 0.5) % 1 : 0.3 + i * 0.32;
+            double radius = 15 + (max - 15) * phase;
+            double alpha = 0.5 * (1 - phase) * energy;
+            if (alpha <= 0.01) continue;
+            var pen = new Pen(new SolidColorBrush(Color.FromArgb((byte)Clamp(alpha * 255, 0, 255), 0xFF, 0x86, 0x8D)),
+                1.5, lineCap: PenLineCap.Round);
+            context.DrawEllipse(null, pen, center, radius, radius);
         }
     }
 }

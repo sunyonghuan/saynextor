@@ -7,7 +7,7 @@
 根 `Netor.Seenextor.sln` → `Netor.Seenextor.App.csproj`。`Program.cs` 使用 TKCode.Arc 1.3.1 的 `UseArc` / `UseArcControls` 注册控件与主题；Avalonia.Desktop、Avalonia.Themes.Fluent 均为 12.2.0。目标 net10.0，继承 `src/Directory.Build.props` 的 PublishAot。包元数据匹配，尚未验证还原、编译、发布与三平台窗口行为。
 
 - `MainWindow.cs`：窗口装饰、固定导航、滚动区与状态栏。`Ui.cs`：共享画刷、圆角、图标和提示。
-- `Pages.cs`：概述按会话事件显示状态；麦克风开始语音，支持打断和挂断。四行状态可跳到相应设置页。
+- `Pages.cs`：概述按会话事件显示状态；麦克风开始语音，会话中同一按钮变为动态均衡器（附外扩光环）并作为挂机按钮，支持打断和挂断。四行状态可跳到相应设置页。
 - `SoundRing.cs`：程序绘制的潮汐声环；设置页可暂停。系统减少动效联动仍待接入。
 
 ## 本地偏好与插件发现

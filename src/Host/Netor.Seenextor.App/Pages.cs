@@ -18,20 +18,35 @@ internal sealed partial class MainWindow
         var brand = Copy("saynext", 38);
         brand.Foreground = new SolidColorBrush(Color.Parse("#F6F6FF"));
         brand.FontWeight = FontWeight.Bold;
-        var talk = IconAction(idle ? Mic : Stop, idle ? "开启语音（可能计费）" : "挂断", () =>
+        // Idle shows the microphone; during a session the same button becomes a moving equalizer
+        // (a square reads as a stalled media control) and a second click hangs up. Shape, label and
+        // enabled state are derived from the real state again on every rebuild.
+        bool AnimateTalk() => !_still && IsVisible && WindowState != WindowState.Minimized;
+        var halo = new TalkHalo(() => !Idle, AnimateTalk);
+        var talkInk = new SolidColorBrush(Color.Parse("#19152B"));
+        var talk = IconAction(Mic, "", () =>
         {
-            if (!idle) Hangup(); else BeginVoice();
+            if (!Idle) Hangup(); else BeginVoice();
         });
-        talk.Background = new SolidColorBrush(Color.Parse(idle ? "#AC98FF" : "#FF868D"));
-        talk.IsEnabled = _snapshot.State is not ("recovering" or "stopping");
+        void RenderTalk()
+        {
+            bool on = Idle;
+            string label = on ? "开启语音（可能计费）" : "挂机 · 挂断当前会话";
+            talk.Background = new SolidColorBrush(Color.Parse(on ? "#AC98FF" : "#FF868D"));
+            talk.BorderBrush = new SolidColorBrush(Color.Parse(on ? "#C7BDFF" : "#FF909C"));
+            talk.Content = on ? Glyph(Mic, 16, talkInk) : new Equalizer(AnimateTalk, 16, talkInk);
+            talk.IsEnabled = _snapshot.State is not ("recovering" or "stopping");
+            AutomationProperties.SetName(talk, label);
+            ToolTip.SetTip(talk, label);
+        }
+        RenderTalk();
+        halo.Notify();
         var interrupt = IconAction("M8 5 V19 M16 5 V19", "打断当前回答", () => _ = _voice.InterruptAsync());
         interrupt.IsEnabled = _snapshot.State is "thinking" or "speaking";
         _meter = Copy("", 12, Muted);
         UpdateLevel();
         brand.LetterSpacing = -1;
         brand.VerticalAlignment = VerticalAlignment.Center;
-        talk.Content = Glyph(idle ? Mic : Stop, 16, new SolidColorBrush(Color.Parse("#19152B")));
-        talk.BorderBrush = new SolidColorBrush(Color.Parse(idle ? "#C7BDFF" : "#FF909C"));
         brand.LineHeight = 42;
         var slogan = Copy("与未来对话", 12, Muted);
         slogan.LetterSpacing = 4;
@@ -41,7 +56,10 @@ internal sealed partial class MainWindow
         var line = Copy(idle ? (Prefs.Standby ? "唤醒词 · " + Prefs.WakeWord : "唤醒词已关闭") : _snapshot.Note, 12, Muted);
         line.Margin = new Thickness(0, 8, 0, 0);
         _meter.IsVisible = !idle;
-        var identity = Stack(brand, slogan, Across(talk, Copy(StateLabel, 13, Mint), interrupt), line, _meter);
+        var talkSlot = new Grid { Width = 28, Height = 28 };
+        talkSlot.Children.Add(halo);
+        talkSlot.Children.Add(talk);
+        var identity = Stack(brand, slogan, Across(talkSlot, Copy(StateLabel, 13, Mint), interrupt), line, _meter);
         identity.Spacing = 0;
         identity.VerticalAlignment = VerticalAlignment.Center;
         var orb = new Grid { Margin = new Thickness(0,-30,0,-8), Children = { Ring() },
