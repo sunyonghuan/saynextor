@@ -1,0 +1,11 @@
+{
+  "id": "moss",
+  "role": "provider",
+  "version": "1.0.0",
+  "protocolMajor": 1,
+  "entrypoints": {
+    "win-x64": "moss.provider.exe",
+    "linux-x64": "moss.provider",
+    "osx-arm64": "moss.provider"
+  }
+}

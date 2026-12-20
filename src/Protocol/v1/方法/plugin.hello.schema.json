@@ -1,0 +1,306 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "allOf": [
+    {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "command",
+            "result",
+            "error",
+            "event"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[hp]:[1-9][0-9]*$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "payload": {
+          "type": "object"
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "replyTo": {
+          "type": "string",
+          "pattern": "^[hp]:[1-9][0-9]*$"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "name",
+        "payload"
+      ],
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "command"
+            },
+            "seq": false,
+            "replyTo": false
+          },
+          "required": [
+            "timeoutMs"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "event"
+            },
+            "timeoutMs": false,
+            "replyTo": false
+          },
+          "required": [
+            "seq"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "result"
+            },
+            "timeoutMs": false,
+            "seq": false
+          },
+          "required": [
+            "replyTo"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "timeoutMs": false,
+            "seq": false,
+            "payload": {
+              "type": "object",
+              "required": [
+                "code",
+                "message",
+                "retryable"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "retryable": {
+                  "type": "boolean"
+                },
+                "details": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "required": [
+            "replyTo"
+          ]
+        }
+      ]
+    },
+    {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "command"
+            },
+            "name": {
+              "const": "plugin.hello"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "enum": [
+                    "provider",
+                    "animation",
+                    "tools"
+                  ]
+                },
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]*$",
+                  "not": {
+                    "const": "host"
+                  }
+                },
+                "version": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "protocolMajor": {
+                  "const": 1
+                },
+                "protocolMinor": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "capabilities": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "required": [
+                "role",
+                "id",
+                "version",
+                "protocolMajor",
+                "protocolMinor",
+                "capabilities"
+              ]
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "result"
+            },
+            "name": {
+              "const": "plugin.hello"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "instanceId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "protocolMajor": {
+                  "const": 1
+                },
+                "protocolMinor": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "capabilities": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "required": [
+                "instanceId",
+                "protocolMajor",
+                "protocolMinor",
+                "capabilities"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^p:"
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "name": {
+              "const": "plugin.hello"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "invalid_argument",
+                    "unsupported_method",
+                    "unsupported_capability",
+                    "incompatible_version",
+                    "identity_mismatch",
+                    "protocol_error",
+                    "frame_too_large",
+                    "invalid_state",
+                    "stale_session",
+                    "conflict",
+                    "busy",
+                    "timeout",
+                    "cancelled",
+                    "plugin_exited",
+                    "tool_disabled",
+                    "tool_not_found",
+                    "device_unavailable",
+                    "network_error",
+                    "auth_failed",
+                    "internal_error"
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "retryable": {
+                  "type": "boolean"
+                },
+                "details": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "retryable"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^p:"
+            },
+            "sessionId": false
+          },
+          "required": []
+        }
+      ]
+    }
+  ]
+}

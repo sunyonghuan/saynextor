@@ -1,0 +1,144 @@
+using Avalonia.Controls;
+using Avalonia.Threading;
+using Netor.Seenextor.Core;
+using Arc = TKCode.Arc;
+
+namespace Netor.Seenextor.App;
+
+internal sealed partial class MainWindow
+{
+    // UI thread owns intent. Each replacement chains behind the previous worker's disposal.
+    private CancellationTokenSource? _capture, _launch;
+    private Task _released = Task.CompletedTask;
+    private bool _testing;
+    private TextBlock? _wakeLabel;
+    private Arc.Button? _testButton;
+    private string _wakeState = "已释放", _testResult = "";
+    private bool Idle => !_closing && _launch == null && _voice.Current.State == "idle";
+
+    private void WakeStatus(string state)
+    {
+        _wakeState = state;
+        if (_closing) return;
+        if (_page == 0 && Idle) UpdateLevel();
+        if (_wakeLabel != null) _wakeLabel.Text = _testResult + state;
+        if (_testButton != null) _testButton.Content = _testing ? "停止" : "测试唤醒词";
+        UpdateTray();
+    }
+
+    private void CancelCapture()
+    {
+        var old = _capture;
+        _capture = null;
+        old?.Cancel();
+        _testing = false;
+    }
+
+    private void StopTest()
+    {
+        if (!_testing) return;
+        _testResult = "";
+        Listen();
+    }
+
+    private void Listen(string[]? trial = null)
+    {
+        CancelCapture();
+        if (!Idle || (trial == null && !(Prefs.Standby && Prefs.WakeConsent)))
+        {
+            WakeStatus(Idle ? "已释放" : "唤醒暂停");
+            return;
+        }
+        _testing = trial != null;
+        var source = _capture = new CancellationTokenSource();
+        WakeStatus("准备中");
+        _released = CaptureAsync(_released, source, trial ?? Prefs.WakeWords, _testing);
+    }
+
+    private async Task CaptureAsync(Task previous, CancellationTokenSource source, string[] words, bool test)
+    {
+        await Task.Yield();
+        string? hit = null, error = null;
+        try
+        {
+            await previous;
+            if (_capture != source) return;
+            using var budget = CancellationTokenSource.CreateLinkedTokenSource(source.Token);
+            if (test) budget.CancelAfter(TimeSpan.FromSeconds(15));
+            void Progress(int seconds) => Dispatcher.UIThread.Post(() =>
+            {
+                if (_capture == source) WakeStatus(test ? $"聆听中 · {seconds} 秒" : "待机监听");
+            });
+            hit = await Task.Run(() => OfflineWake.Listen(words, test, seconds =>
+            {
+                if (test) budget.CancelAfter(Timeout.Infinite);
+                Progress(seconds);
+            }, budget.Token));
+        }
+        catch (OperationCanceledException) { error = "准备超时"; }
+        catch (InvalidDataException e) { error = e.Message; }
+        catch (Exception) { error = "唤醒不可用，请检查模型、原生库、麦克风及权限"; }
+        finally { source.Dispose(); }
+        if (_capture != source || _closing) return;
+        _capture = null;
+        _testing = false;
+        if (test)
+        {
+            _testResult = (error ?? (hit == null ? "超时未匹配" : "✓ 匹配：" + hit)) + " · ";
+            Listen();
+        }
+        else if (error != null) WakeStatus(error);
+        else if (Idle && Prefs.Standby && Prefs.WakeConsent && !string.IsNullOrWhiteSpace(hit))
+        {
+            _voice.Events.WakeDetected();
+            BeginVoice(true);
+        }
+    }
+
+    private void Hangup()
+    {
+        _launch?.Cancel();
+        _ = _voice.StopAsync();
+    }
+
+    private async void BeginVoice(bool automatic = false)
+    {
+        if (!Idle) return;
+        if (_previewTask is { IsCompleted: false })
+        {
+            if (_meter != null) _meter.Text = "试听中，请稍后重试";
+            if (automatic) { _voice.Events.ResetWake(); Listen(); }
+            return;
+        }
+        using var attempt = CancellationTokenSource.CreateLinkedTokenSource(_window.Token);
+        _launch = attempt;
+        var provider = SelectedProvider;
+        CancelCapture();
+        WakeStatus("启动中");
+        if (_page == 0) Navigate(0);
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _operations.Add(done.Task);
+        try
+        {
+            await _released;
+            if (attempt.IsCancellationRequested || provider != SelectedProvider || _voice.Current.State != "idle") return;
+            if (provider != null && provider == _validated && _config != null)
+                await _voice.StartAsync(provider, _config, _catalog.For("tools").Where(t => Prefs.EnabledTools.Contains(t.Id)).ToArray());
+            else if (provider != null && IsBundledMoss(provider) && Prefs.Voice.TryGetValue(provider.Id, out var saved) && !string.IsNullOrWhiteSpace(saved?.ApiKey))
+                await RestoreAndStart(provider, saved, attempt.Token);
+            else if (!automatic) Navigate(1);
+            else _notice.Text = "请先配置语音供应商";
+        }
+        catch (Exception) { if (!_closing) _notice.Text = "启动失败，请检查供应商配置"; }
+        finally
+        {
+            if (automatic) _voice.Events.ResetWake();
+            _launch = null;
+            done.TrySetResult();
+            _operations.Remove(done.Task);
+            if (Idle && _capture == null) Listen();
+            if (!_closing && (_page == 0 || (_page == 1 && Idle))) Navigate(_page);
+            UpdateTray();
+        }
+    }
+}

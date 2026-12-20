@@ -1,0 +1,40 @@
+{"kind": "command", "name": "plugin.hello", "id": "p:1", "payload": {"role": "provider", "id": "moss", "version": "1.0.0", "protocolMajor": 1, "protocolMinor": 0, "capabilities": ["voices.list", "voices.preview"]}, "timeoutMs": 5000}
+{"kind": "error", "payload": {"code": "busy", "message": "接收队列已满", "retryable": true}, "name": "plugin.hello", "replyTo": "p:1", "id": "h:1"}
+{"kind": "command", "name": "plugin.ping", "id": "h:2", "payload": {}, "timeoutMs": 3000}
+{"kind": "error", "payload": {"code": "busy", "message": "接收队列已满", "retryable": true}, "name": "plugin.ping", "replyTo": "h:2", "id": "p:2"}
+{"kind": "command", "name": "plugin.shutdown", "id": "h:3", "payload": {"reason": "demo"}, "timeoutMs": 3000}
+{"kind": "error", "payload": {"code": "busy", "message": "接收队列已满", "retryable": true}, "name": "plugin.shutdown", "replyTo": "h:3", "id": "p:3"}
+{"kind": "command", "name": "events.subscribe", "id": "p:4", "payload": {"topics": ["session.state"]}, "timeoutMs": 5000}
+{"kind": "error", "payload": {"code": "busy", "message": "接收队列已满", "retryable": true}, "name": "events.subscribe", "replyTo": "p:4", "id": "h:4"}
+{"kind": "command", "name": "provider.describe", "id": "h:5", "payload": {}, "timeoutMs": 5000}
+{"kind": "error", "payload": {"code": "busy", "message": "接收队列已满", "retryable": true}, "name": "provider.describe", "replyTo": "h:5", "id": "p:5"}
+{"kind": "command", "name": "provider.configure", "id": "h:6", "payload": {"config": {"endpoint": "https://voice.example"}}, "timeoutMs": 5000}
+{"kind": "error", "payload": {"code": "busy", "message": "接收队列已满", "retryable": true}, "name": "provider.configure", "replyTo": "h:6", "id": "p:6"}
+{"kind": "command", "name": "provider.voices.list", "id": "h:7", "payload": {"config": {"endpoint": "https://voice.example"}}, "timeoutMs": 30000}
+{"kind": "error", "payload": {"code": "busy", "message": "接收队列已满", "retryable": true}, "name": "provider.voices.list", "replyTo": "h:7", "id": "p:7"}
+{"kind": "command", "name": "provider.voices.preview", "id": "h:8", "payload": {"config": {"endpoint": "https://voice.example"}, "voiceId": "v1", "requestId": "demo"}, "timeoutMs": 30000}
+{"kind": "error", "payload": {"code": "busy", "message": "接收队列已满", "retryable": true}, "name": "provider.voices.preview", "replyTo": "h:8", "id": "p:8"}
+{"kind": "command", "name": "tools.catalog", "id": "p:9", "payload": {"revision": 1, "items": [{"name": "clock", "description": "查询时间", "inputSchema": {"type": "object"}}]}, "timeoutMs": 5000}
+{"kind": "error", "payload": {"code": "busy", "message": "接收队列已满", "retryable": true}, "name": "tools.catalog", "replyTo": "p:9", "id": "h:9"}
+{"kind": "command", "name": "session.tools", "id": "h:10", "payload": {"revision": 1, "items": [{"name": "host.hangup", "description": "挂断", "inputSchema": {"type": "object"}}]}, "timeoutMs": 5000}
+{"kind": "error", "payload": {"code": "busy", "message": "接收队列已满", "retryable": true}, "name": "session.tools", "replyTo": "h:10", "id": "p:10"}
+{"kind": "command", "name": "session.start", "id": "h:11", "payload": {"mode": "voice", "config": {"endpoint": "https://voice.example"}, "inputDeviceId": "default", "outputDeviceId": "default"}, "timeoutMs": 30000, "sessionId": "s1"}
+{"kind": "error", "payload": {"code": "busy", "message": "接收队列已满", "retryable": true}, "name": "session.start", "replyTo": "h:11", "id": "p:11", "sessionId": "s1"}
+{"kind": "command", "name": "session.stop", "id": "h:12", "payload": {"reason": "demo"}, "timeoutMs": 5000, "sessionId": "s1"}
+{"kind": "error", "payload": {"code": "busy", "message": "接收队列已满", "retryable": true}, "name": "session.stop", "replyTo": "h:12", "id": "p:12", "sessionId": "s1"}
+{"kind": "command", "name": "interaction.start", "id": "p:13", "payload": {"mode": "text"}, "timeoutMs": 30000}
+{"kind": "error", "payload": {"code": "busy", "message": "接收队列已满", "retryable": true}, "name": "interaction.start", "replyTo": "p:13", "id": "h:13"}
+{"kind": "command", "name": "interaction.hangup", "id": "p:14", "payload": {}, "timeoutMs": 5000, "sessionId": "s1"}
+{"kind": "error", "payload": {"code": "busy", "message": "接收队列已满", "retryable": true}, "name": "interaction.hangup", "replyTo": "p:14", "id": "h:14", "sessionId": "s1"}
+{"kind": "command", "name": "interaction.text", "id": "p:15", "payload": {"text": "demo"}, "timeoutMs": 5000, "sessionId": "s1"}
+{"kind": "error", "payload": {"code": "busy", "message": "接收队列已满", "retryable": true}, "name": "interaction.text", "replyTo": "p:15", "id": "h:15", "sessionId": "s1"}
+{"kind": "command", "name": "session.input", "id": "h:16", "payload": {"text": "demo"}, "timeoutMs": 5000, "sessionId": "s1"}
+{"kind": "error", "payload": {"code": "busy", "message": "接收队列已满", "retryable": true}, "name": "session.input", "replyTo": "h:16", "id": "p:16", "sessionId": "s1"}
+{"kind": "command", "name": "interaction.interrupt", "id": "p:17", "payload": {"responseId": "demo"}, "timeoutMs": 5000, "sessionId": "s1"}
+{"kind": "error", "payload": {"code": "busy", "message": "接收队列已满", "retryable": true}, "name": "interaction.interrupt", "replyTo": "p:17", "id": "h:17", "sessionId": "s1"}
+{"kind": "command", "name": "session.interrupt", "id": "h:18", "payload": {"responseId": "demo"}, "timeoutMs": 5000, "sessionId": "s1"}
+{"kind": "error", "payload": {"code": "busy", "message": "接收队列已满", "retryable": true}, "name": "session.interrupt", "replyTo": "h:18", "id": "p:18", "sessionId": "s1"}
+{"kind": "command", "name": "tool.request", "id": "p:19", "payload": {"callId": "demo", "name": "demo.clock", "arguments": {}}, "timeoutMs": 30000, "sessionId": "s1"}
+{"kind": "error", "payload": {"code": "busy", "message": "接收队列已满", "retryable": true}, "name": "tool.request", "replyTo": "p:19", "id": "h:19", "sessionId": "s1"}
+{"kind": "command", "name": "tool.invoke", "id": "h:20", "payload": {"callId": "demo", "name": "clock", "arguments": {}}, "timeoutMs": 30000, "sessionId": "s1"}
+{"kind": "error", "payload": {"code": "busy", "message": "接收队列已满", "retryable": true}, "name": "tool.invoke", "replyTo": "h:20", "id": "p:20", "sessionId": "s1"}

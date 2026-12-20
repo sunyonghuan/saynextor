@@ -1,0 +1,11 @@
+{"kind":"command","id":"p:1","name":"plugin.hello","timeoutMs":5000,"payload":{"id":"orb","role":"animation","version":"0.0.1","protocolMajor":1,"protocolMinor":1,"capabilities":["events.initialSnapshot"]}}
+{"kind":"result","id":"h:1","name":"plugin.hello","replyTo":"p:1","payload":{"instanceId":"i1","protocolMajor":1,"protocolMinor":1,"capabilities":["events.initialSnapshot"]}}
+{"kind":"command","id":"p:2","name":"events.subscribe","timeoutMs":5000,"payload":{"topics":["session.state","wake.detected","audio.output.level"]}}
+{"kind":"result","id":"h:2","name":"events.subscribe","replyTo":"p:2","payload":{"topics":["session.state","wake.detected","audio.output.level"],"revision":0,"sessionId":null,"snapshot":{"session.state":{"state":"idle"}}}}
+{"kind":"event","id":"h:3","name":"wake.detected","seq":1,"revision":1,"payload":{}}
+{"kind":"event","id":"h:4","name":"session.state","seq":1,"revision":2,"payload":{"state":"starting"},"sessionId":"s1"}
+{"kind":"event","id":"h:5","name":"session.state","seq":2,"revision":3,"payload":{"state":"listening"},"sessionId":"s1"}
+{"kind":"event","id":"h:6","name":"session.state","seq":3,"revision":4,"payload":{"state":"speaking","responseId":"r1"},"sessionId":"s1"}
+{"kind":"event","id":"h:7","name":"audio.output.level","seq":1,"revision":5,"payload":{"level":0.5},"sessionId":"s1"}
+{"kind":"event","id":"h:8","name":"audio.output.level","seq":2,"revision":6,"payload":{"level":0},"sessionId":"s1"}
+{"kind":"event","id":"h:9","name":"session.state","seq":4,"revision":7,"payload":{"state":"listening"},"sessionId":"s1"}

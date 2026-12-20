@@ -1,0 +1,17 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseAppHost>true</UseAppHost>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Host/Netor.Seenextor.Core/Netor.Seenextor.Core.csproj" />
+    <Compile Include="../../Unit/PluginEventBridgeTests.cs" Link="PluginEventBridgeTests.cs" />
+    <Compile Include="../../../src/Animations/Atom/AtomState.cs" Link="AtomState.cs" />
+    <Compile Include="../../Unit/AtomStateTests.cs" Link="AtomStateTests.cs" />
+    <Compile Include="../../../src/Host/Netor.Seenextor.App/AnimationRestartBudget.cs" Link="AnimationRestartBudget.cs" />
+    <Compile Include="../../Unit/AnimationRestartBudgetTests.cs" Link="AnimationRestartBudgetTests.cs" />
+    <Compile Include="../../../src/Providers/Moss/PlaybackMeter.cs" Link="PlaybackMeter.cs" />
+  </ItemGroup>
+</Project>

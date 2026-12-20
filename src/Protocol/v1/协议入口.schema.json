@@ -1,0 +1,3481 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "allOf": [
+    {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "command",
+            "result",
+            "error",
+            "event"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[hp]:[1-9][0-9]*$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "payload": {
+          "type": "object"
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120000
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "replyTo": {
+          "type": "string",
+          "pattern": "^[hp]:[1-9][0-9]*$"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "name",
+        "payload"
+      ],
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "command"
+            },
+            "seq": false,
+            "replyTo": false
+          },
+          "required": [
+            "timeoutMs"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "event"
+            },
+            "timeoutMs": false,
+            "replyTo": false
+          },
+          "required": [
+            "seq"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "result"
+            },
+            "timeoutMs": false,
+            "seq": false
+          },
+          "required": [
+            "replyTo"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "timeoutMs": false,
+            "seq": false,
+            "payload": {
+              "type": "object",
+              "required": [
+                "code",
+                "message",
+                "retryable"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "retryable": {
+                  "type": "boolean"
+                },
+                "details": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "required": [
+            "replyTo"
+          ]
+        }
+      ]
+    },
+    {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "command"
+            },
+            "name": {
+              "const": "plugin.hello"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "enum": [
+                    "provider",
+                    "animation",
+                    "tools"
+                  ]
+                },
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]*$",
+                  "not": {
+                    "const": "host"
+                  }
+                },
+                "version": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "protocolMajor": {
+                  "const": 1
+                },
+                "protocolMinor": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "capabilities": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "required": [
+                "role",
+                "id",
+                "version",
+                "protocolMajor",
+                "protocolMinor",
+                "capabilities"
+              ]
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "result"
+            },
+            "name": {
+              "const": "plugin.hello"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "instanceId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "protocolMajor": {
+                  "const": 1
+                },
+                "protocolMinor": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "capabilities": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "required": [
+                "instanceId",
+                "protocolMajor",
+                "protocolMinor",
+                "capabilities"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^p:"
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "name": {
+              "const": "plugin.hello"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "invalid_argument",
+                    "unsupported_method",
+                    "unsupported_capability",
+                    "incompatible_version",
+                    "identity_mismatch",
+                    "protocol_error",
+                    "frame_too_large",
+                    "invalid_state",
+                    "stale_session",
+                    "conflict",
+                    "busy",
+                    "timeout",
+                    "cancelled",
+                    "plugin_exited",
+                    "tool_disabled",
+                    "tool_not_found",
+                    "device_unavailable",
+                    "network_error",
+                    "auth_failed",
+                    "internal_error"
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "retryable": {
+                  "type": "boolean"
+                },
+                "details": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "retryable"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^p:"
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "command"
+            },
+            "name": {
+              "const": "plugin.ping"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "const": {}
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "result"
+            },
+            "name": {
+              "const": "plugin.ping"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "const": {}
+            },
+            "replyTo": {
+              "pattern": "^h:"
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "name": {
+              "const": "plugin.ping"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "invalid_argument",
+                    "unsupported_method",
+                    "unsupported_capability",
+                    "incompatible_version",
+                    "identity_mismatch",
+                    "protocol_error",
+                    "frame_too_large",
+                    "invalid_state",
+                    "stale_session",
+                    "conflict",
+                    "busy",
+                    "timeout",
+                    "cancelled",
+                    "plugin_exited",
+                    "tool_disabled",
+                    "tool_not_found",
+                    "device_unavailable",
+                    "network_error",
+                    "auth_failed",
+                    "internal_error"
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "retryable": {
+                  "type": "boolean"
+                },
+                "details": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "retryable"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^h:"
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "command"
+            },
+            "name": {
+              "const": "plugin.shutdown"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "reason": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "reason"
+              ]
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "result"
+            },
+            "name": {
+              "const": "plugin.shutdown"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "const": {}
+            },
+            "replyTo": {
+              "pattern": "^h:"
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "name": {
+              "const": "plugin.shutdown"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "invalid_argument",
+                    "unsupported_method",
+                    "unsupported_capability",
+                    "incompatible_version",
+                    "identity_mismatch",
+                    "protocol_error",
+                    "frame_too_large",
+                    "invalid_state",
+                    "stale_session",
+                    "conflict",
+                    "busy",
+                    "timeout",
+                    "cancelled",
+                    "plugin_exited",
+                    "tool_disabled",
+                    "tool_not_found",
+                    "device_unavailable",
+                    "network_error",
+                    "auth_failed",
+                    "internal_error"
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "retryable": {
+                  "type": "boolean"
+                },
+                "details": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "retryable"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^h:"
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "command"
+            },
+            "name": {
+              "const": "events.subscribe"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "topics": {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "session.state",
+                      "caption.changed",
+                      "tools.count",
+                      "audio.level",
+                      "provider.connection",
+                      "audio.output.level",
+                      "wake.detected"
+                    ]
+                  },
+                  "uniqueItems": true
+                }
+              },
+              "required": [
+                "topics"
+              ]
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "result"
+            },
+            "name": {
+              "const": "events.subscribe"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "topics": {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "session.state",
+                      "caption.changed",
+                      "tools.count",
+                      "audio.level",
+                      "provider.connection",
+                      "audio.output.level",
+                      "wake.detected"
+                    ]
+                  },
+                  "uniqueItems": true
+                },
+                "revision": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "sessionId": {
+                  "type": [
+                    "null",
+                    "string"
+                  ]
+                },
+                "snapshot": {
+                  "type": "object",
+                  "properties": {
+                    "session.state": {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "enum": [
+                            "idle",
+                            "starting",
+                            "listening",
+                            "thinking",
+                            "speaking",
+                            "stopping",
+                            "recovering"
+                          ]
+                        },
+                        "responseId": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "state"
+                      ],
+                      "if": {
+                        "properties": {
+                          "state": {
+                            "enum": [
+                              "thinking",
+                              "speaking"
+                            ]
+                          }
+                        }
+                      },
+                      "then": {
+                        "required": [
+                          "responseId"
+                        ]
+                      }
+                    },
+                    "caption.changed": {
+                      "type": "object",
+                      "properties": {
+                        "segmentId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "text": {
+                          "type": "string"
+                        },
+                        "final": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "segmentId",
+                        "text",
+                        "final"
+                      ]
+                    },
+                    "tools.count": {
+                      "type": "object",
+                      "properties": {
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "count"
+                      ]
+                    },
+                    "audio.level": {
+                      "type": "object",
+                      "properties": {
+                        "level": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      },
+                      "required": [
+                        "level"
+                      ]
+                    },
+                    "provider.connection": {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "enum": [
+                            "disconnected",
+                            "connecting",
+                            "connected",
+                            "reconnecting",
+                            "failed"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "state"
+                      ]
+                    },
+                    "audio.output.level": {
+                      "type": "object",
+                      "properties": {
+                        "level": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 1
+                        }
+                      },
+                      "required": [
+                        "level"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "topics",
+                "revision",
+                "sessionId",
+                "snapshot"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^p:"
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "name": {
+              "const": "events.subscribe"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "invalid_argument",
+                    "unsupported_method",
+                    "unsupported_capability",
+                    "incompatible_version",
+                    "identity_mismatch",
+                    "protocol_error",
+                    "frame_too_large",
+                    "invalid_state",
+                    "stale_session",
+                    "conflict",
+                    "busy",
+                    "timeout",
+                    "cancelled",
+                    "plugin_exited",
+                    "tool_disabled",
+                    "tool_not_found",
+                    "device_unavailable",
+                    "network_error",
+                    "auth_failed",
+                    "internal_error"
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "retryable": {
+                  "type": "boolean"
+                },
+                "details": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "retryable"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^p:"
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "command"
+            },
+            "name": {
+              "const": "provider.describe"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "const": {}
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "result"
+            },
+            "name": {
+              "const": "provider.describe"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9-]*$",
+                  "not": {
+                    "const": "host"
+                  }
+                },
+                "version": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "protocolMajor": {
+                  "const": 1
+                },
+                "protocolMinor": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "capabilities": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "displayName": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "configVersion": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "configSchema": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "const": "object"
+                    },
+                    "properties": {
+                      "type": "object"
+                    },
+                    "required": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "properties"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "version",
+                "protocolMajor",
+                "protocolMinor",
+                "capabilities",
+                "displayName",
+                "configVersion",
+                "configSchema"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^h:"
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "name": {
+              "const": "provider.describe"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "invalid_argument",
+                    "unsupported_method",
+                    "unsupported_capability",
+                    "incompatible_version",
+                    "identity_mismatch",
+                    "protocol_error",
+                    "frame_too_large",
+                    "invalid_state",
+                    "stale_session",
+                    "conflict",
+                    "busy",
+                    "timeout",
+                    "cancelled",
+                    "plugin_exited",
+                    "tool_disabled",
+                    "tool_not_found",
+                    "device_unavailable",
+                    "network_error",
+                    "auth_failed",
+                    "internal_error"
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "retryable": {
+                  "type": "boolean"
+                },
+                "details": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "retryable"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^h:"
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "command"
+            },
+            "name": {
+              "const": "provider.configure"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "config": {
+                  "type": "object",
+                  "examples": [
+                    {
+                      "endpoint": "https://voice.example"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "config"
+              ]
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "result"
+            },
+            "name": {
+              "const": "provider.configure"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "valid": {
+                  "const": true
+                }
+              },
+              "required": [
+                "valid"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^h:"
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "name": {
+              "const": "provider.configure"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "invalid_argument",
+                    "unsupported_method",
+                    "unsupported_capability",
+                    "incompatible_version",
+                    "identity_mismatch",
+                    "protocol_error",
+                    "frame_too_large",
+                    "invalid_state",
+                    "stale_session",
+                    "conflict",
+                    "busy",
+                    "timeout",
+                    "cancelled",
+                    "plugin_exited",
+                    "tool_disabled",
+                    "tool_not_found",
+                    "device_unavailable",
+                    "network_error",
+                    "auth_failed",
+                    "internal_error"
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "retryable": {
+                  "type": "boolean"
+                },
+                "details": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "retryable"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^h:"
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "command"
+            },
+            "name": {
+              "const": "provider.voices.list"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "config": {
+                  "type": "object",
+                  "examples": [
+                    {
+                      "endpoint": "https://voice.example"
+                    }
+                  ]
+                },
+                "cursor": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "filter": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "config"
+              ]
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "result"
+            },
+            "name": {
+              "const": "provider.voices.list"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "locale": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "style": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "preview": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "locale",
+                      "style"
+                    ]
+                  }
+                },
+                "nextCursor": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "source": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": [
+                "items",
+                "nextCursor",
+                "source",
+                "updatedAt"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^h:"
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "name": {
+              "const": "provider.voices.list"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "invalid_argument",
+                    "unsupported_method",
+                    "unsupported_capability",
+                    "incompatible_version",
+                    "identity_mismatch",
+                    "protocol_error",
+                    "frame_too_large",
+                    "invalid_state",
+                    "stale_session",
+                    "conflict",
+                    "busy",
+                    "timeout",
+                    "cancelled",
+                    "plugin_exited",
+                    "tool_disabled",
+                    "tool_not_found",
+                    "device_unavailable",
+                    "network_error",
+                    "auth_failed",
+                    "internal_error"
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "retryable": {
+                  "type": "boolean"
+                },
+                "details": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "retryable"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^h:"
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "command"
+            },
+            "name": {
+              "const": "provider.voices.preview"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "config": {
+                  "type": "object",
+                  "examples": [
+                    {
+                      "endpoint": "https://voice.example"
+                    }
+                  ]
+                },
+                "voiceId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "requestId": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "config",
+                "voiceId",
+                "requestId"
+              ]
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "result"
+            },
+            "name": {
+              "const": "provider.voices.preview"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "requestId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "completed": {
+                  "const": true
+                }
+              },
+              "required": [
+                "requestId",
+                "completed"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^h:"
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "name": {
+              "const": "provider.voices.preview"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "invalid_argument",
+                    "unsupported_method",
+                    "unsupported_capability",
+                    "incompatible_version",
+                    "identity_mismatch",
+                    "protocol_error",
+                    "frame_too_large",
+                    "invalid_state",
+                    "stale_session",
+                    "conflict",
+                    "busy",
+                    "timeout",
+                    "cancelled",
+                    "plugin_exited",
+                    "tool_disabled",
+                    "tool_not_found",
+                    "device_unavailable",
+                    "network_error",
+                    "auth_failed",
+                    "internal_error"
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "retryable": {
+                  "type": "boolean"
+                },
+                "details": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "retryable"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^h:"
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "command"
+            },
+            "name": {
+              "const": "tools.catalog"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "revision": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+                      },
+                      "description": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "inputSchema": {
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "description",
+                      "inputSchema"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "revision",
+                "items"
+              ]
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "result"
+            },
+            "name": {
+              "const": "tools.catalog"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "revision": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "revision"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^p:"
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "name": {
+              "const": "tools.catalog"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "invalid_argument",
+                    "unsupported_method",
+                    "unsupported_capability",
+                    "incompatible_version",
+                    "identity_mismatch",
+                    "protocol_error",
+                    "frame_too_large",
+                    "invalid_state",
+                    "stale_session",
+                    "conflict",
+                    "busy",
+                    "timeout",
+                    "cancelled",
+                    "plugin_exited",
+                    "tool_disabled",
+                    "tool_not_found",
+                    "device_unavailable",
+                    "network_error",
+                    "auth_failed",
+                    "internal_error"
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "retryable": {
+                  "type": "boolean"
+                },
+                "details": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "retryable"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^p:"
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "command"
+            },
+            "name": {
+              "const": "session.tools"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "revision": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "pattern": "^(host\\.hangup|(?!host\\.)[a-z][a-z0-9-]*\\.[A-Za-z][A-Za-z0-9_]*)$"
+                      },
+                      "description": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "inputSchema": {
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "description",
+                      "inputSchema"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "revision",
+                "items"
+              ]
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "result"
+            },
+            "name": {
+              "const": "session.tools"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "revision": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "revision"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^h:"
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "name": {
+              "const": "session.tools"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "invalid_argument",
+                    "unsupported_method",
+                    "unsupported_capability",
+                    "incompatible_version",
+                    "identity_mismatch",
+                    "protocol_error",
+                    "frame_too_large",
+                    "invalid_state",
+                    "stale_session",
+                    "conflict",
+                    "busy",
+                    "timeout",
+                    "cancelled",
+                    "plugin_exited",
+                    "tool_disabled",
+                    "tool_not_found",
+                    "device_unavailable",
+                    "network_error",
+                    "auth_failed",
+                    "internal_error"
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "retryable": {
+                  "type": "boolean"
+                },
+                "details": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "retryable"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^h:"
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "command"
+            },
+            "name": {
+              "const": "session.start"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "enum": [
+                    "voice",
+                    "text"
+                  ]
+                },
+                "config": {
+                  "type": "object",
+                  "examples": [
+                    {
+                      "endpoint": "https://voice.example"
+                    }
+                  ]
+                },
+                "inputDeviceId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "outputDeviceId": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "mode",
+                "config"
+              ],
+              "if": {
+                "properties": {
+                  "mode": {
+                    "const": "voice"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "inputDeviceId",
+                  "outputDeviceId"
+                ]
+              },
+              "else": {
+                "properties": {
+                  "inputDeviceId": false,
+                  "outputDeviceId": false
+                }
+              }
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "result"
+            },
+            "name": {
+              "const": "session.start"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "const": "listening"
+                }
+              },
+              "required": [
+                "state"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^h:"
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "name": {
+              "const": "session.start"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "invalid_argument",
+                    "unsupported_method",
+                    "unsupported_capability",
+                    "incompatible_version",
+                    "identity_mismatch",
+                    "protocol_error",
+                    "frame_too_large",
+                    "invalid_state",
+                    "stale_session",
+                    "conflict",
+                    "busy",
+                    "timeout",
+                    "cancelled",
+                    "plugin_exited",
+                    "tool_disabled",
+                    "tool_not_found",
+                    "device_unavailable",
+                    "network_error",
+                    "auth_failed",
+                    "internal_error"
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "retryable": {
+                  "type": "boolean"
+                },
+                "details": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "retryable"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^h:"
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "command"
+            },
+            "name": {
+              "const": "session.stop"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "reason": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "reason"
+              ]
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "result"
+            },
+            "name": {
+              "const": "session.stop"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "released": {
+                  "const": true
+                }
+              },
+              "required": [
+                "released"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^h:"
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "name": {
+              "const": "session.stop"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "invalid_argument",
+                    "unsupported_method",
+                    "unsupported_capability",
+                    "incompatible_version",
+                    "identity_mismatch",
+                    "protocol_error",
+                    "frame_too_large",
+                    "invalid_state",
+                    "stale_session",
+                    "conflict",
+                    "busy",
+                    "timeout",
+                    "cancelled",
+                    "plugin_exited",
+                    "tool_disabled",
+                    "tool_not_found",
+                    "device_unavailable",
+                    "network_error",
+                    "auth_failed",
+                    "internal_error"
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "retryable": {
+                  "type": "boolean"
+                },
+                "details": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "retryable"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^h:"
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "command"
+            },
+            "name": {
+              "const": "interaction.start"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "enum": [
+                    "voice",
+                    "text"
+                  ]
+                }
+              },
+              "required": []
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "result"
+            },
+            "name": {
+              "const": "interaction.start"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "sessionId": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "sessionId"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^p:"
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "name": {
+              "const": "interaction.start"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "invalid_argument",
+                    "unsupported_method",
+                    "unsupported_capability",
+                    "incompatible_version",
+                    "identity_mismatch",
+                    "protocol_error",
+                    "frame_too_large",
+                    "invalid_state",
+                    "stale_session",
+                    "conflict",
+                    "busy",
+                    "timeout",
+                    "cancelled",
+                    "plugin_exited",
+                    "tool_disabled",
+                    "tool_not_found",
+                    "device_unavailable",
+                    "network_error",
+                    "auth_failed",
+                    "internal_error"
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "retryable": {
+                  "type": "boolean"
+                },
+                "details": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "retryable"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^p:"
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "command"
+            },
+            "name": {
+              "const": "interaction.hangup"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "const": {}
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "result"
+            },
+            "name": {
+              "const": "interaction.hangup"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "accepted": {
+                  "const": true
+                }
+              },
+              "required": [
+                "accepted"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^p:"
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "name": {
+              "const": "interaction.hangup"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "invalid_argument",
+                    "unsupported_method",
+                    "unsupported_capability",
+                    "incompatible_version",
+                    "identity_mismatch",
+                    "protocol_error",
+                    "frame_too_large",
+                    "invalid_state",
+                    "stale_session",
+                    "conflict",
+                    "busy",
+                    "timeout",
+                    "cancelled",
+                    "plugin_exited",
+                    "tool_disabled",
+                    "tool_not_found",
+                    "device_unavailable",
+                    "network_error",
+                    "auth_failed",
+                    "internal_error"
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "retryable": {
+                  "type": "boolean"
+                },
+                "details": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "retryable"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^p:"
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "command"
+            },
+            "name": {
+              "const": "interaction.text"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "text"
+              ]
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "result"
+            },
+            "name": {
+              "const": "interaction.text"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "accepted": {
+                  "const": true
+                }
+              },
+              "required": [
+                "accepted"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^p:"
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "name": {
+              "const": "interaction.text"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "invalid_argument",
+                    "unsupported_method",
+                    "unsupported_capability",
+                    "incompatible_version",
+                    "identity_mismatch",
+                    "protocol_error",
+                    "frame_too_large",
+                    "invalid_state",
+                    "stale_session",
+                    "conflict",
+                    "busy",
+                    "timeout",
+                    "cancelled",
+                    "plugin_exited",
+                    "tool_disabled",
+                    "tool_not_found",
+                    "device_unavailable",
+                    "network_error",
+                    "auth_failed",
+                    "internal_error"
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "retryable": {
+                  "type": "boolean"
+                },
+                "details": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "retryable"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^p:"
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "command"
+            },
+            "name": {
+              "const": "session.input"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "text"
+              ]
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "result"
+            },
+            "name": {
+              "const": "session.input"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "accepted": {
+                  "const": true
+                }
+              },
+              "required": [
+                "accepted"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^h:"
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "name": {
+              "const": "session.input"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "invalid_argument",
+                    "unsupported_method",
+                    "unsupported_capability",
+                    "incompatible_version",
+                    "identity_mismatch",
+                    "protocol_error",
+                    "frame_too_large",
+                    "invalid_state",
+                    "stale_session",
+                    "conflict",
+                    "busy",
+                    "timeout",
+                    "cancelled",
+                    "plugin_exited",
+                    "tool_disabled",
+                    "tool_not_found",
+                    "device_unavailable",
+                    "network_error",
+                    "auth_failed",
+                    "internal_error"
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "retryable": {
+                  "type": "boolean"
+                },
+                "details": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "retryable"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^h:"
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "command"
+            },
+            "name": {
+              "const": "interaction.interrupt"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "responseId": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "responseId"
+              ]
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "result"
+            },
+            "name": {
+              "const": "interaction.interrupt"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "accepted": {
+                  "const": true
+                }
+              },
+              "required": [
+                "accepted"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^p:"
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "name": {
+              "const": "interaction.interrupt"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "invalid_argument",
+                    "unsupported_method",
+                    "unsupported_capability",
+                    "incompatible_version",
+                    "identity_mismatch",
+                    "protocol_error",
+                    "frame_too_large",
+                    "invalid_state",
+                    "stale_session",
+                    "conflict",
+                    "busy",
+                    "timeout",
+                    "cancelled",
+                    "plugin_exited",
+                    "tool_disabled",
+                    "tool_not_found",
+                    "device_unavailable",
+                    "network_error",
+                    "auth_failed",
+                    "internal_error"
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "retryable": {
+                  "type": "boolean"
+                },
+                "details": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "retryable"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^p:"
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "command"
+            },
+            "name": {
+              "const": "session.interrupt"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "responseId": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "responseId"
+              ]
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "result"
+            },
+            "name": {
+              "const": "session.interrupt"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "const": "listening"
+                }
+              },
+              "required": [
+                "state"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^h:"
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "name": {
+              "const": "session.interrupt"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "invalid_argument",
+                    "unsupported_method",
+                    "unsupported_capability",
+                    "incompatible_version",
+                    "identity_mismatch",
+                    "protocol_error",
+                    "frame_too_large",
+                    "invalid_state",
+                    "stale_session",
+                    "conflict",
+                    "busy",
+                    "timeout",
+                    "cancelled",
+                    "plugin_exited",
+                    "tool_disabled",
+                    "tool_not_found",
+                    "device_unavailable",
+                    "network_error",
+                    "auth_failed",
+                    "internal_error"
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "retryable": {
+                  "type": "boolean"
+                },
+                "details": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "retryable"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^h:"
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "command"
+            },
+            "name": {
+              "const": "tool.request"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "callId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "arguments": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "callId",
+                "name",
+                "arguments"
+              ]
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "result"
+            },
+            "name": {
+              "const": "tool.request"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "callId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "value": {}
+              },
+              "required": [
+                "callId",
+                "value"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^p:"
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "name": {
+              "const": "tool.request"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "invalid_argument",
+                    "unsupported_method",
+                    "unsupported_capability",
+                    "incompatible_version",
+                    "identity_mismatch",
+                    "protocol_error",
+                    "frame_too_large",
+                    "invalid_state",
+                    "stale_session",
+                    "conflict",
+                    "busy",
+                    "timeout",
+                    "cancelled",
+                    "plugin_exited",
+                    "tool_disabled",
+                    "tool_not_found",
+                    "device_unavailable",
+                    "network_error",
+                    "auth_failed",
+                    "internal_error"
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "retryable": {
+                  "type": "boolean"
+                },
+                "details": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "retryable"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^p:"
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "command"
+            },
+            "name": {
+              "const": "tool.invoke"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "callId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "arguments": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "callId",
+                "name",
+                "arguments"
+              ]
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "result"
+            },
+            "name": {
+              "const": "tool.invoke"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "callId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "value": {}
+              },
+              "required": [
+                "callId",
+                "value"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^h:"
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "error"
+            },
+            "name": {
+              "const": "tool.invoke"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "enum": [
+                    "invalid_argument",
+                    "unsupported_method",
+                    "unsupported_capability",
+                    "incompatible_version",
+                    "identity_mismatch",
+                    "protocol_error",
+                    "frame_too_large",
+                    "invalid_state",
+                    "stale_session",
+                    "conflict",
+                    "busy",
+                    "timeout",
+                    "cancelled",
+                    "plugin_exited",
+                    "tool_disabled",
+                    "tool_not_found",
+                    "device_unavailable",
+                    "network_error",
+                    "auth_failed",
+                    "internal_error"
+                  ]
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "retryable": {
+                  "type": "boolean"
+                },
+                "details": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "retryable"
+              ]
+            },
+            "replyTo": {
+              "pattern": "^h:"
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "event"
+            },
+            "name": {
+              "const": "session.state"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "const": "idle"
+                }
+              },
+              "required": [
+                "state"
+              ]
+            },
+            "sessionId": false
+          },
+          "required": [
+            "revision"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "event"
+            },
+            "name": {
+              "const": "session.state"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "enum": [
+                    "starting",
+                    "listening",
+                    "thinking",
+                    "speaking",
+                    "stopping",
+                    "recovering"
+                  ]
+                },
+                "responseId": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "if": {
+                "properties": {
+                  "state": {
+                    "enum": [
+                      "thinking",
+                      "speaking"
+                    ]
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "responseId"
+                ]
+              }
+            }
+          },
+          "required": [
+            "sessionId",
+            "revision"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "event"
+            },
+            "name": {
+              "const": "session.state"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "enum": [
+                    "listening",
+                    "thinking",
+                    "speaking"
+                  ]
+                },
+                "responseId": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "if": {
+                "properties": {
+                  "state": {
+                    "enum": [
+                      "thinking",
+                      "speaking"
+                    ]
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "responseId"
+                ]
+              }
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "event"
+            },
+            "name": {
+              "const": "caption.changed"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "segmentId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "text": {
+                  "type": "string"
+                },
+                "final": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "segmentId",
+                "text",
+                "final"
+              ]
+            }
+          },
+          "required": [
+            "sessionId",
+            "revision"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "event"
+            },
+            "name": {
+              "const": "caption.changed"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "segmentId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "text": {
+                  "type": "string"
+                },
+                "final": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "segmentId",
+                "text",
+                "final"
+              ]
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "event"
+            },
+            "name": {
+              "const": "tools.count"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "count": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "count"
+              ]
+            },
+            "sessionId": false
+          },
+          "required": [
+            "revision"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "event"
+            },
+            "name": {
+              "const": "audio.level"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "level": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "required": [
+                "level"
+              ]
+            }
+          },
+          "required": [
+            "sessionId",
+            "revision"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "event"
+            },
+            "name": {
+              "const": "audio.level"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "level": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "required": [
+                "level"
+              ]
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "event"
+            },
+            "name": {
+              "const": "provider.connection"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "enum": [
+                    "disconnected",
+                    "connecting",
+                    "connected",
+                    "reconnecting",
+                    "failed"
+                  ]
+                }
+              },
+              "required": [
+                "state"
+              ]
+            },
+            "sessionId": false
+          },
+          "required": [
+            "revision"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "event"
+            },
+            "name": {
+              "const": "provider.connection"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "enum": [
+                    "disconnected",
+                    "connecting",
+                    "connected",
+                    "reconnecting",
+                    "failed"
+                  ]
+                }
+              },
+              "required": [
+                "state"
+              ]
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "event"
+            },
+            "name": {
+              "const": "rpc.cancel"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "requestId": {
+                  "type": "string",
+                  "pattern": "^h:[1-9][0-9]*$"
+                }
+              },
+              "required": [
+                "requestId"
+              ]
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "event"
+            },
+            "name": {
+              "const": "rpc.cancel"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "requestId": {
+                  "type": "string",
+                  "pattern": "^p:[1-9][0-9]*$"
+                }
+              },
+              "required": [
+                "requestId"
+              ]
+            },
+            "sessionId": false
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "event"
+            },
+            "name": {
+              "const": "session.ended"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "reason": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "released": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "reason",
+                "released"
+              ]
+            }
+          },
+          "required": [
+            "sessionId"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "event"
+            },
+            "name": {
+              "const": "wake.detected"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "maxProperties": 0
+            },
+            "sessionId": false
+          },
+          "required": [
+            "revision"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "event"
+            },
+            "name": {
+              "const": "audio.output.level"
+            },
+            "id": {
+              "pattern": "^h:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "level": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "required": [
+                "level"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "sessionId",
+            "revision"
+          ]
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "event"
+            },
+            "name": {
+              "const": "audio.output.level"
+            },
+            "id": {
+              "pattern": "^p:"
+            },
+            "payload": {
+              "type": "object",
+              "properties": {
+                "level": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "required": [
+                "level"
+              ],
+              "additionalProperties": false
+            },
+            "revision": false
+          },
+          "required": [
+            "sessionId"
+          ]
+        }
+      ]
+    }
+  ]
+}

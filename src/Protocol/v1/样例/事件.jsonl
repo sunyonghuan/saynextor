@@ -1,0 +1,11 @@
+{"kind": "event", "name": "session.state", "id": "h:1", "seq": 1, "payload": {"state": "listening"}, "sessionId": "s1", "revision": 1}
+{"kind": "event", "name": "caption.changed", "id": "h:2", "seq": 1, "payload": {"segmentId": "demo", "text": "demo", "final": true}, "sessionId": "s1", "revision": 2}
+{"kind": "event", "name": "tools.count", "id": "h:3", "seq": 1, "payload": {"count": 1}, "revision": 3}
+{"kind": "event", "name": "audio.level", "id": "h:4", "seq": 1, "payload": {"level": 0.45}, "sessionId": "s1", "revision": 4}
+{"kind": "event", "name": "provider.connection", "id": "h:5", "seq": 1, "payload": {"state": "disconnected"}, "revision": 5}
+{"kind": "event", "name": "rpc.cancel", "id": "h:6", "seq": 1, "payload": {"requestId": "h:1"}}
+{"kind": "event", "name": "session.ended", "id": "p:7", "seq": 1, "payload": {"reason": "demo", "released": true}, "sessionId": "s1"}
+{"kind":"event","id":"h:3","name":"wake.detected","seq":1,"revision":1,"payload":{}}
+{"kind":"event","id":"p:8","name":"audio.output.level","seq":1,"sessionId":"s1","payload":{"level":0.5}}
+{"kind":"event","id":"h:7","name":"audio.output.level","seq":1,"revision":5,"payload":{"level":0.5},"sessionId":"s1"}
+{"kind":"event","id":"h:8","name":"audio.output.level","seq":2,"revision":6,"payload":{"level":0},"sessionId":"s1"}

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$",
+      "not": {
+        "const": "host"
+      }
+    },
+    "role": {
+      "enum": [
+        "provider",
+        "animation",
+        "tools"
+      ]
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "protocolMajor": {
+      "const": 1
+    },
+    "entrypoints": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))[^:\\\\]+$"
+      }
+    }
+  },
+  "required": [
+    "id",
+    "role",
+    "version",
+    "protocolMajor",
+    "entrypoints"
+  ]
+}

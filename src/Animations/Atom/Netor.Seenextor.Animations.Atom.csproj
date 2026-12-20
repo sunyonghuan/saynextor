@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>atom.animation</AssemblyName>
+    <RootNamespace>Netor.Seenextor.Animations.Atom</RootNamespace>
+    <Version>0.0.1</Version>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.0" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.0" />
+    <Compile Include="../../Host/Netor.Seenextor.PluginRuntime/JsonLines.cs" Link="JsonLines.cs" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "kind": {
+      "enum": [
+        "command",
+        "result",
+        "error",
+        "event"
+      ]
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[hp]:[1-9][0-9]*$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "payload": {
+      "type": "object"
+    },
+    "sessionId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "timeoutMs": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 120000
+    },
+    "seq": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "replyTo": {
+      "type": "string",
+      "pattern": "^[hp]:[1-9][0-9]*$"
+    }
+  },
+  "required": [
+    "kind",
+    "id",
+    "name",
+    "payload"
+  ],
+  "oneOf": [
+    {
+      "properties": {
+        "kind": {
+          "const": "command"
+        },
+        "seq": false,
+        "replyTo": false
+      },
+      "required": [
+        "timeoutMs"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "event"
+        },
+        "timeoutMs": false,
+        "replyTo": false
+      },
+      "required": [
+        "seq"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "result"
+        },
+        "timeoutMs": false,
+        "seq": false
+      },
+      "required": [
+        "replyTo"
+      ]
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "timeoutMs": false,
+        "seq": false,
+        "payload": {
+          "type": "object",
+          "required": [
+            "code",
+            "message",
+            "retryable"
+          ],
+          "properties": {
+            "code": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            },
+            "retryable": {
+              "type": "boolean"
+            },
+            "details": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "required": [
+        "replyTo"
+      ]
+    }
+  ]
+}

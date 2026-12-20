@@ -3,10 +3,42 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Netor.Seenextor.App", "src\Host\Netor.Seenextor.App\Netor.Seenextor.App.csproj", "{3FBAB2DA-61C4-427E-9677-CF15CFB76595}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Netor.Seenextor.Core", "src\Host\Netor.Seenextor.Core\Netor.Seenextor.Core.csproj", "{F95E03B2-29A1-40BE-A473-8661513FB3E4}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Netor.Seenextor.PluginRuntime", "src\Host\Netor.Seenextor.PluginRuntime\Netor.Seenextor.PluginRuntime.csproj", "{49ECFEC8-2818-463A-B47C-41DE3969DCC0}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Netor.Seenextor.Animations.Atom", "src\Animations\Atom\Netor.Seenextor.Animations.Atom.csproj", "{ABF463CE-CF90-431B-BC51-96D240A33F80}"
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Netor.Seenextor.Providers.Moss", "src\Providers\Moss\Netor.Seenextor.Providers.Moss.csproj", "{97687C51-7932-4C40-80A7-C5A049D415B1}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
 		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{ABF463CE-CF90-431B-BC51-96D240A33F80}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{97687C51-7932-4C40-80A7-C5A049D415B1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{ABF463CE-CF90-431B-BC51-96D240A33F80}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{97687C51-7932-4C40-80A7-C5A049D415B1}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{ABF463CE-CF90-431B-BC51-96D240A33F80}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{97687C51-7932-4C40-80A7-C5A049D415B1}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{ABF463CE-CF90-431B-BC51-96D240A33F80}.Release|Any CPU.Build.0 = Release|Any CPU
+		{97687C51-7932-4C40-80A7-C5A049D415B1}.Release|Any CPU.Build.0 = Release|Any CPU
+		{49ECFEC8-2818-463A-B47C-41DE3969DCC0}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{49ECFEC8-2818-463A-B47C-41DE3969DCC0}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{49ECFEC8-2818-463A-B47C-41DE3969DCC0}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{49ECFEC8-2818-463A-B47C-41DE3969DCC0}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F95E03B2-29A1-40BE-A473-8661513FB3E4}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F95E03B2-29A1-40BE-A473-8661513FB3E4}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F95E03B2-29A1-40BE-A473-8661513FB3E4}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F95E03B2-29A1-40BE-A473-8661513FB3E4}.Release|Any CPU.Build.0 = Release|Any CPU
+		{3FBAB2DA-61C4-427E-9677-CF15CFB76595}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{3FBAB2DA-61C4-427E-9677-CF15CFB76595}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{3FBAB2DA-61C4-427E-9677-CF15CFB76595}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{3FBAB2DA-61C4-427E-9677-CF15CFB76595}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

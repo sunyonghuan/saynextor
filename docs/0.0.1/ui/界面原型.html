@@ -1,0 +1,196 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Seenextor · 看见未来的人</title>
+<style>
+:root{color-scheme:dark;font:13px/1.45 'Segoe UI','Microsoft YaHei',sans-serif;color:#eef1fa;background:#0e1119;--line:#303543;--accent:#baa9ff}
+*{box-sizing:border-box}#window{display:grid;grid-template:34px minmax(0,1fr) 24px / 150px minmax(0,1fr);margin:0;height:min(610px,100%);min-width:620px;min-height:420px;background:#171a23}
+.brand,footer,header,.row,.flex,button,.symbol{display:flex;align-items:center;gap:8px}.brand,footer{grid-column:1/-1;padding:0 12px;background:#1e222e}.brand{border-bottom:1px solid var(--line)}.brand svg{color:var(--accent)}.brand small{display:inline;margin-left:10px;font-weight:400}footer{border-top:1px solid var(--line);color:#acb5c9;font-size:12px}#notice{margin-left:auto;color:var(--accent)}
+aside{display:flex;align-items:center;flex-direction:column;padding:8px 0;gap:5px;background:#12151e;border-right:1px solid var(--line)}aside button:last-child{margin-top:auto}main{overflow:auto;padding:0 16px 12px}header,.row{justify-content:space-between}header{height:41px;border-bottom:1px solid var(--line);margin-bottom:10px}article{max-width:900px}article[hidden]{display:none}h1,h2,p{margin:0}h1{font-size:16px}h2{font-size:13px;color:#cbd2e5;margin:12px 0 5px}small,.sub{font-size:12px;color:#a8b1c5}small{display:block}
+button,input,select{font:inherit;color:inherit;border:1px solid #393f51;border-radius:3px;background:#232838;height:28px}button{padding:0;justify-content:center;width:28px;flex:none;cursor:pointer}svg{width:16px;height:16px;flex:none}aside button{width:calc(100% - 12px);justify-content:flex-start;gap:10px;padding:0 10px;height:32px;background:none;border-color:transparent}aside svg{width:18px;height:18px}button:hover{background:#394159}button.active{background:#383251;color:#d5caff;border-color:#65598b}button.primary{background:#ac98ff;color:#19152b}button.primary:hover{background:#c7bdff}button:disabled{opacity:.5}:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.card,.hero{border:1px solid var(--line);border-radius:3px;background:#1c202c;padding:0 10px}.row{margin:0;min-height:38px;padding:4px 0}.row+.row{border-top:1px solid var(--line)}.symbol{color:var(--accent);padding:0 6px}.flex>div small{display:inline;margin-left:16px}.hero{display:grid;grid-template-columns:86px 1fr auto auto;grid-template-rows:auto auto;align-items:center;gap:0 10px;padding:6px 10px;background:linear-gradient(100deg,#292841,#1c202c)}#orb{grid-row:1/3;display:flex}.hero svg.art{width:84px;height:56px}.hero h2{grid-area:1/2;margin:0;font-size:15px;align-self:end}.hero p{grid-area:2/2;align-self:start}.tag{grid-area:1/3/3/4;color:#83dec1}#talk{grid-area:1/4/3/5}.preview{display:flex;align-items:center;gap:16px}.preview svg.art{width:180px;height:112px}.art g{transform-origin:center;animation:pulse 5s ease-in-out infinite alternate}@keyframes pulse{to{transform:scale(.9) rotate(12deg)}}@media(prefers-reduced-motion:reduce){.art g{animation:none}}
+label{display:flex;gap:8px;align-items:center;margin:8px 0}label:not(.row){display:grid;grid-template-columns:90px 1fr}input,select{background:#121620;padding:2px 7px;min-width:0;width:100%}input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent);cursor:pointer}output{display:block;color:#c5b9ff;font-size:12px}#feedback:empty{display:none}#feedback+.row{justify-content:flex-end;border-top:1px solid var(--line)}#credentials:not([hidden]),.voiceRow{display:grid;grid-template-columns:90px 1fr;gap:8px;margin:8px 0}#credentials label,.voiceRow label{display:flex;margin:0}#tip{position:fixed;pointer-events:none;z-index:10;padding:4px 7px;border:1px solid #545b71;background:#292f40;color:#fff;font-size:12px;border-radius:3px}
+
+body{margin:0;min-width:620px;min-height:420px;height:100vh;display:grid;place-items:center;background:radial-gradient(ellipse at 30% 15%,#303953,transparent 70%),#121724}
+#window{width:min(880px,100%);position:relative;border:1px solid #464c60;box-shadow:0 14px 44px #06081280;overflow:hidden;resize:both;max-width:100%;max-height:100%}
+#window.full{position:fixed;inset:0;width:100%!important;height:100%!important;resize:none;border:0}
+#window[hidden],#launcher[hidden]{display:none}.brand{user-select:none;touch-action:none;padding-right:0;cursor:default}.sys{margin-left:auto;display:flex;height:100%}.sys button{width:44px;height:100%;border:0;border-radius:0;background:transparent}.sys button:hover{background:#ffffff19}.sys svg{width:15px;height:15px;stroke-width:1.5}#exit:hover{background:#c42b36}aside button.active{box-shadow:inset 2px 0 var(--accent)}#launcher{width:auto;gap:9px;padding:0 14px;height:36px;align-self:end;margin:16px}#launcher.closed{align-self:center}footer{padding-right:18px}main{min-width:0}article{max-width:none}
+
+#window{grid-template-rows:minmax(0,1fr) 24px;grid-template-columns:150px minmax(0,1fr);background:#171a23}
+#titleBar{position:absolute;inset:0 0 auto;height:34px;z-index:4;background:none;border:0}
+aside{grid-area:1/1;padding-top:40px}main{grid-area:1/2;padding-top:34px}footer{grid-row:2}
+main:has(#overview:not([hidden])){padding-top:0;background:radial-gradient(ellipse at 72% 12%,#302957,transparent 56%),#171a23}
+main:has(#overview:not([hidden])) header{display:none}
+#overview{padding-top:34px}.stage{position:relative;display:flex;align-items:center;height:clamp(200px,44vh,310px);isolation:isolate}.identity{padding-left:4%}.identity h2{font-size:clamp(24px,3.3vw,38px);letter-spacing:-1px;color:#f6f6ff;margin:0;line-height:1.12}.identity small{letter-spacing:4px;color:#c6c2e7;margin:7px 0 28px}.identity p{font-size:12px;color:#b3b7cb;margin-top:8px}#status,.metric span{color:#81e1cd}#orb{position:absolute;inset:-34px 0 -8px 37%;z-index:-1;background:radial-gradient(ellipse closest-side,#7769e83d,transparent);pointer-events:none}#orb svg.art{width:100%;height:100%;filter:drop-shadow(0 0 7px #80aaff55)}.live #talk{background:#ff868d}.live .art g{animation-duration:1.3s}.metric{display:grid;grid-template-columns:20px 84px 1fr auto 28px;gap:8px;align-items:center;padding:6px 0}.metric+.metric{border-top:1px solid var(--line)}.metric i{display:flex;color:#b8adff}.metric small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#hang{color:#ff909c}
+
+/* Desktop window and interaction motion */
+#window{border-radius:8px;overflow:hidden}
+#window.full{border-radius:0;box-shadow:none}
+@media(prefers-reduced-motion:no-preference){
+ #window{transition:border-radius 150ms ease-out,box-shadow 150ms ease-out}
+ #window:not([hidden]){animation:window-in 180ms cubic-bezier(.2,.7,.25,1)}
+ article:not([hidden]){animation:page-in 160ms ease-out}
+ button,input,select{transition:background-color 120ms ease,color 120ms ease,border-color 120ms ease,box-shadow 120ms ease,transform 90ms ease}
+ button:enabled:active:not(.sys button){transform:scale(.96)}
+ .metric{transition:background-color 120ms ease}
+ .metric:is(:hover,:focus-within){background-color:#ffffff06}
+ #tip:not([hidden]),#notice:not(:empty){animation:hint-in 110ms ease-out}
+ #scene .art,#orb .art{animation:art-in 210ms ease-out}
+ @keyframes window-in{from{opacity:0;transform:translateY(5px) scale(.992)}}
+ @keyframes page-in{from{opacity:.25;transform:translateY(4px)}}
+ @keyframes hint-in{from{opacity:0;transform:translateY(2px)}}
+ @keyframes art-in{from{opacity:.4;transform:scale(.97)}}
+}
+@media(prefers-reduced-motion:reduce){#window,#window *,#tip{animation:none!important;transition:none!important}}
+
+#wakePanel{margin:6px 0 10px 98px;padding:7px 9px;border:1px solid var(--line);background:#151925;border-radius:3px;color:#b3bfd6}
+#wakePanel .flex{min-height:24px}#wakeNote{margin-top:3px}#wakeTime{margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
+#wakeWave{display:flex;align-items:center;gap:2px;height:22px}#wakeWave i{width:3px;height:4px;border-radius:1px;background:currentColor}
+#wakePanel[data-state=listen]{color:#c3afff;border-color:#72649f}#wakePanel[data-state=pass]{color:#80e2ca;border-color:#387965}#wakePanel[data-state=fail]{color:#ffbf92;border-color:#805940}
+#wakeTest[aria-pressed=true]{color:#ffb0ad;background:#422833}#wakePanel[data-state=listen] i:nth-child(odd){height:9px}
+@media(prefers-reduced-motion:no-preference){#wakePanel[data-state=listen] i{animation:wakeBars .46s ease-in-out infinite alternate;animation-delay:var(--delay)}#wakePanel[data-state=pass]{animation:wakeResult .55s ease-out}#wakePanel[data-state=fail]{animation:hint-in .15s ease-out}}
+@keyframes wakeBars{from{transform:scaleY(.45)}to{transform:scaleY(2.2)}}@keyframes wakeResult{from{box-shadow:inset 0 0 20px #67ebbf42}to{box-shadow:inset 0 0 0 transparent}}
+</style><body><div id="window" role="region" aria-label="Seenextor 主窗口"><div class="brand" id="titleBar"><div class="sys">
+<button id="minimize" data-tip="最小化" aria-label="最小化" data-i="minimize"></button>
+<button id="maximize" data-tip="最大化" aria-label="最大化" data-i="maximize"></button>
+<button id="exit" data-tip="关闭" aria-label="关闭" data-i="exit"></button>
+</div></div><aside aria-label="主导航"></aside>
+<main><header><h1>概述</h1><span class="sub">0.0.1　/　交互演示</span></header>
+<article id="overview">
+<section class="stage"><div id="orb"></div><div class="identity"><h2>Seenextor</h2><small>看见未来的人</small><div class="flex"><button class="primary" id="talk"></button><span id="status" role="status"></span></div><p id="line"></p></div></section>
+<h2>系统状态</h2><div class="card" id="summary"></div></article>
+<article hidden><p class="sub">切换供应商后，表单随之更新。请只使用演示数据。</p><h2>语音服务</h2><div class="card"><label>供应商<select id="provider"><option>Moss Realtime</option><option>Echo Local</option></select></label><label>服务地址<input id="url" type="url" required></label><div id="credentials"><label for="key">API 密钥</label><div class="flex"><input id="key" type="password" autocomplete="off"><button class="square" id="eye" data-tip="显示密钥" data-i="eye"></button></div></div><div class="voiceRow"><label for="voice">会话音色</label><div class="flex"><select id="voice"></select><button id="sample" data-i="play" data-tip="试听音色（浏览器模拟）" aria-label="试听音色"></button><button id="reload" class="square" data-tip="刷新音色列表" data-i="refresh"></button></div></div><small id="sampleInfo" role="status">演示试听使用浏览器语音，并非供应商录音。</small><output id="feedback"></output><div class="row"><button id="probe" data-tip="测试连接" aria-label="测试连接"><i data-i="pulse"></i></button><button class="primary" id="apply" data-tip="保存并使用" aria-label="保存并使用"><i data-i="check"></i></button></div></div></article>
+<article hidden><p class="sub">启用后，助理可以直接调用插件提供的工具。</p><h2>主程序内置</h2><div class="card"><div class="row"><div>挂断当前会话<small>结束通话并释放麦克风</small></div><span class="flex">默认提供<button id="hang" data-i="hang" data-tip="挂断当前会话"></button></span></div></div><h2 id="count"></h2><div class="card" id="tools"></div></article>
+<article hidden><p class="sub">选择一款桌面动画，切换时保持当前会话。</p><h2>效果预览</h2><div class="card preview"><div id="scene"></div><b id="caption"></b></div><h2>已安装</h2><div id="skins" class="card"></div></article>
+<article hidden><h2>语音唤醒</h2><div class="card"><label class="row">待机时监听唤醒词<input type="checkbox" role="switch" id="wake" checked></label><div class="voiceRow"><label for="word">唤醒词</label><div class="flex"><select id="word"><option>你好，未来</option><option>小未来</option></select><button id="wakeTest" data-i="mic" aria-label="测试唤醒词" data-tip="测试唤醒词" aria-describedby="wakeNote"></button></div></div>
+<div id="wakePanel" data-state="idle"><div class="flex"><span id="wakeWave" aria-hidden="true"></span><span id="wakeText" role="status">点击麦克风，测试当前唤醒词</span><span id="wakeTime"></span></div><small id="wakeNote">使用浏览器默认麦克风，识别可能联网。仅测试匹配，不启动会话。</small></div></div><h2>声音设备</h2><div class="card"><label>输入设备<select id="input"><option>系统默认麦克风</option><option>USB 麦克风</option></select></label><label>输出设备<select><option>系统默认扬声器</option><option>蓝牙耳机</option></select></label></div><p class="sub">本次演示的所有设置仅在当前页面内保留。</p></article></main><footer>Seenextor　·　桌面语音助理<span id="notice" role="status"></span></footer></div><button id="launcher" hidden></button><div id="tip" role="tooltip" hidden></div>
+<script>
+const $=id=>document.getElementById(id), paths={play:'M7 4L20 12L7 20Z',hang:'M2 15Q1 9 12 9T22 15L17 16L15 13Q12 12 9 13L7 16Z',minimize:'M4 12h16',maximize:'M4 4h16v16H4z',restore:'M4 8h12v12H4zM8 8V4h12v12h-4',exit:'M5 5l14 14M19 5L5 19',logo:'M2 12Q12 -5 22 12Q12 29 2 12M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0',home:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',mic:'M9 6a3 3 0 1 1 6 0v6a3 3 0 1 1 -6 0zM5 11a7 7 0 0 0 14 0M12 18v4',tools:'M4 3h6v7H4zM14 4h6v6h-6zM4 14h6v6H4zM14 17h6M17 14v6',wave:'M3 10v4M7 6v12M12 2v20M17 7v10M21 10v4',settings:'M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z',go:'M9 5l7 7-7 7',eye:'M2 12Q12 -3 22 12Q12 27 2 12M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0',refresh:'M20 10a8 8 0 1 0 -1 7M20 4v6h-6',pulse:'M2 12h6l3-9 4 18 2-9h5',check:'M4 12l5 5L20 6',stop:'M6 6h12v12H6z'};
+const icon=k=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${paths[k]}"/></svg>`;
+document.querySelectorAll('[data-i]').forEach(e=>{e.innerHTML=icon(e.dataset.i);if(e.dataset.tip)e.ariaLabel=e.dataset.tip});
+const titles=['概述','语音供应商','工具插件','动画表现','设置'],icons=['home','mic','tools','wave','settings'];
+const nav=titles.map((title,i)=>{const b=document.createElement('button');b.innerHTML=icon(icons[i]);b.append(document.createTextNode(title));b.dataset.tip=b.ariaLabel=title;b.onclick=()=>page(i);document.querySelector('aside').append(b);return b});
+function page(n){if(n!==1)stopSample();document.querySelector('main').scrollTop=0;document.querySelectorAll('article').forEach((e,i)=>{e.hidden=n!==i;nav[i].classList.toggle('active',i===n);nav[i].setAttribute('aria-current',i===n?'page':'false')});document.querySelector('h1').textContent=titles[n];update();window.scrollTo(0,0)}
+let timer,live=false,skin=0,current=0;
+function note(msg){$('notice').textContent=msg;clearTimeout(timer);timer=setTimeout(()=>$('notice').textContent='',2300)}
+const themes=['星环 · Orbit','极光 · Aurora','脉冲 · Pulse'];
+function art(){return `<svg class="art" viewBox="0 0 360 240" aria-hidden="true"><g fill="none">${Array.from({length:46},(_,i)=>skin===2?`<path stroke="#ffc091" stroke-width="4" stroke-linecap="round" d="M${22+7*i} ${120-amp(i)}v${2*amp(i)}"/>`:`<ellipse cx="180" cy="120" rx="${95-i*.6}" ry="${35+i*.8}" transform="rotate(${skin?i*.8-20:i*3.8} 180 120)" stroke="hsl(${(skin?158:195)+i*1.9} 98% 74%)" opacity=".76"/>`).join('')}</g></svg>`}
+function amp(i){return 5+Math.abs(Math.sin(i*.41))*69*Math.sin(i*Math.PI/46)}
+const kits=[['Madorin Tools','桌面操作 · 4 个工具'],['MCP Tools','外部工具服务 · 7 个工具'],['Calendar Tools','日程管理 · 3 个工具']];
+$('tools').innerHTML=kits.map(([name,desc],i)=>`<label class="row"><span>${name}<small>${desc}</small></span><input type="checkbox" role="switch" ${i<2?'checked':''}></label>`).join('');
+$('tools').onchange=()=>{update();note('插件状态已更新')};
+const configs=[['https://moss.example','demo-only','清禾'],['http://localhost:8080','','松风']],voices=[['清禾','星野','若水'],['松风','白露']];
+const selected=()=>$('provider').selectedIndex;
+function update(){const num=document.querySelectorAll('#tools input:checked').length,w=$('wake').checked;
+if($('orb').dataset.skin!==String(skin)){$('orb').innerHTML=$('scene').innerHTML=art();$('orb').dataset.skin=String(skin)}$('caption').textContent=themes[skin];
+const total=1+Array.from(document.querySelectorAll('#tools input')).reduce((sum,e,i)=>sum+(e.checked?[4,7,3][i]:0),0);
+$('count').textContent=`工具插件 · 已启用 ${num} / 3`;
+$('status').textContent=live?'正在聆听':'助理已就绪';$('line').textContent=live?'模拟会话进行中':w?'唤醒词 · '+$('word').value:'唤醒词已关闭';
+$('talk').innerHTML=icon(live?'hang':'mic');$('talk').dataset.tip=$('talk').ariaLabel=live?'挂断当前会话':'模拟唤醒';$('hang').disabled=!live;$('overview').classList.toggle('live',live);
+const rows=[['mic','语音供应商',$('provider').options[current].text+' · '+configs[current][2],live?'会话中':'就绪',1],['wave','动画界面',themes[skin],'运行中',3],['pulse','麦克风',$('input').value,live?'供应商采集':w?'唤醒监听':'已释放',4],['tools','工具总数',`${num} 个插件 · 含 1 个内置工具`,`${total} 个工具`,2]];
+$('summary').innerHTML=rows.map(([ic,label,value,state,n])=>`<div class="metric"><i>${icon(ic)}</i><b>${label}</b><small>${value}</small><span>${state}</span><button data-tip="${titles[n]}" aria-label="${titles[n]}" onclick="page(${n})">${icon('go')}</button></div>`).join('');
+$('skins').innerHTML=themes.map((name,i)=>`<div class="row">${name}<button data-tip="${skin===i?'正在使用':'切换到'} ${name}" aria-label="${skin===i?'正在使用':'切换到'} ${name}" aria-pressed="${skin===i}" class="${skin===i?'active':''}" onclick="skin=${i};update()">${icon(skin===i?'check':'wave')}</button></div>`).join('')}
+function hangup(){if(!live)return;live=false;update();note('会话已挂断 · 麦克风已交还')}
+$('hang').onclick=hangup;
+$('talk').onclick=()=>{if(live)return hangup();live=true;update()};
+let utterance;
+function stopSample(msg='演示试听使用浏览器语音，并非供应商录音。'){
+ if(utterance){utterance=null;window.speechSynthesis.cancel()}
+ $('sample').innerHTML=icon('play');$('sample').dataset.tip=$('sample').ariaLabel='试听音色（浏览器模拟）';$('sampleInfo').textContent=msg
+}
+$('sample').onclick=()=>{
+ if(utterance)return stopSample();
+ if(live)return stopSample('请先挂断会话再试听');
+ if(!window.speechSynthesis||!window.SpeechSynthesisUtterance)return stopSample('当前浏览器不支持语音试听');
+ const v=$('voice').value,u=new SpeechSynthesisUtterance('你好，我是你的语音助理。今天想聊点什么？');utterance=u;u.lang='zh-CN';u.pitch=({清禾:1.16,星野:.91,若水:1.28,松风:.78,白露:1.04,晨曦:1.36})[v]||1;
+ $('sample').innerHTML=icon('stop');$('sample').dataset.tip=$('sample').ariaLabel='停止试听';$('sampleInfo').textContent='正在模拟试听 · '+v;
+ u.onend=()=>{if(u===utterance){utterance=null;stopSample()}};u.onerror=()=>{if(u===utterance){utterance=null;stopSample('试听失败，请检查系统中文语音包')}};window.speechSynthesis.speak(u)
+};$('voice').onchange=()=>stopSample();
+
+function showKey(visible){$('key').type=visible?'text':'password';$('eye').ariaLabel=$('eye').dataset.tip=visible?'隐藏密钥':'显示密钥'}
+$('eye').onclick=()=>showKey($('key').type!=='text');
+function load(){stopSample();const i=selected();$('url').value=configs[i][0];$('key').value=configs[i][1];showKey(false);$('credentials').hidden=i===1;$('voice').replaceChildren(...voices[i].map(v=>new Option(v,v)));$('voice').value=configs[i][2];$('feedback').textContent=''}
+$('provider').onchange=load;
+function valid(){const msg=!$('url').checkValidity()||!/^https?:\/\//i.test($('url').value)?'请输入有效的 HTTP 或 HTTPS 地址':!selected()&&!$('key').value.trim()?'请填写演示密钥':'';$('feedback').textContent=msg;return !msg}
+for(const id of ['probe','reload'])$(id).onclick=()=>{if(!valid())return;const i=selected(),b=$(id);b.disabled=true;$('feedback').textContent=id==='probe'?'正在模拟连接…':'正在刷新音色…';setTimeout(()=>{b.disabled=false;if(i!==selected())return;if(id==='reload'){if($('voice').options.length===voices[i].length)$('voice').add(new Option('晨曦','晨曦'));$('feedback').textContent=`模拟刷新完成 · ${$('voice').options.length} 个音色`}else $('feedback').textContent='模拟连接成功 · 未发起网络请求'},650)};
+$('apply').onclick=()=>{if(!valid())return;if(live)return note('请先在概述结束会话');current=selected();configs[current]=[$('url').value,$('key').value,$('voice').value];if(!voices[current].includes($('voice').value))voices[current].push($('voice').value);showKey(false);update();note('已应用到本次演示')};load();page(0)
+
+const hint=$('tip');let pending;
+function dismiss(){clearTimeout(pending);hint.hidden=true}
+function showHint(e){const b=e.target.closest('button[data-tip]');if(!b)return;dismiss();pending=setTimeout(()=>{if(!b.isConnected)return;const r=b.getBoundingClientRect();hint.textContent=b.dataset.tip;hint.hidden=false;hint.style.left=Math.max(4,Math.min(innerWidth-hint.offsetWidth-6,r.left))+'px';hint.style.top=(r.bottom+hint.offsetHeight+6>innerHeight?r.top-hint.offsetHeight-4:r.bottom+4)+'px'},400)}
+for(const k of ['pointerover','focusin'])document.addEventListener(k,showHint);
+for(const k of ['pointerout','focusout','click','scroll'])document.addEventListener(k,dismiss,true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')dismiss()});
+
+// HTML prototype: control only the simulated desktop window.
+const frame=$('window'),bar=$('titleBar'),maxBtn=$('maximize'),launcher=$('launcher');
+function zoom(){
+ const full=frame.classList.toggle('full');
+ maxBtn.innerHTML=icon(full?'restore':'maximize');
+ maxBtn.dataset.tip=maxBtn.ariaLabel=full?'还原':'最大化';
+ if(!full)fit();
+}
+maxBtn.onclick=zoom;
+bar.ondblclick=e=>{if(!e.target.closest('button'))zoom()};
+function hideFrame(closed){
+ frame.hidden=true;launcher.hidden=false;launcher.classList.toggle('closed',closed);
+ const label=closed?'重新打开 Seenextor':'还原 Seenextor';
+ launcher.dataset.tip=launcher.ariaLabel=label;
+ launcher.innerHTML=icon('logo')+(closed?label:'Seenextor');launcher.focus();
+}
+$('minimize').onclick=()=>hideFrame(false);
+$('exit').onclick=()=>hideFrame(true);
+launcher.onclick=()=>{launcher.hidden=true;frame.hidden=false;fit();document.querySelector('aside .active').focus()};
+let drag;
+function move(x,y){frame.style.position='fixed';frame.style.left=Math.max(0,Math.min(innerWidth-frame.offsetWidth,x))+'px';frame.style.top=Math.max(0,Math.min(innerHeight-frame.offsetHeight,y))+'px'}
+function fit(){if(!frame.hidden&&!frame.classList.contains('full')&&frame.style.position==='fixed')move(frame.offsetLeft,frame.offsetTop)}
+bar.onpointerdown=e=>{
+ if(e.button!==0||e.target.closest('button')||frame.classList.contains('full'))return;
+ const r=frame.getBoundingClientRect();drag=[e.clientX-r.left,e.clientY-r.top];bar.setPointerCapture(e.pointerId);
+};
+bar.onpointermove=e=>{if(drag)move(e.clientX-drag[0],e.clientY-drag[1])};
+bar.onlostpointercapture=()=>drag=null;
+window.addEventListener('resize',fit);
+
+// Settings prototype: one short, user-initiated recognition attempt.
+const wakeButton=$('wakeTest'), wakePanel=$('wakePanel');
+$('wakeWave').innerHTML=Array.from({length:11},(_,i)=>`<i style="--delay:${-(i*137%820)}ms"></i>`).join('');
+let recognition=null,wakeTimer;
+function wakeState(state,message){
+ const busy=!!recognition;
+ wakePanel.dataset.state=state;$('wakeText').textContent=message;
+ wakeButton.innerHTML=icon(busy?'stop':state==='fail'?'refresh':'mic');
+ wakeButton.dataset.tip=wakeButton.ariaLabel=busy?'停止测试':state==='fail'?'重新测试':'测试唤醒词';
+ wakeButton.setAttribute('aria-pressed',String(busy));
+}
+function finishWake(state='idle',message='点击麦克风，测试当前唤醒词'){
+ const old=recognition;recognition=null;clearInterval(wakeTimer);$('wakeTime').textContent='';
+ if(old){try{old.abort()}catch{}}
+ wakeState(state,message);
+}
+function wakeLimit(seconds){
+ clearInterval(wakeTimer);const end=Date.now()+seconds*1000;
+ function tick(){const left=Math.ceil((end-Date.now())/1000);if(left<=0)finishWake('fail','测试超时，请重试');else $('wakeTime').textContent=left+' s'}
+ tick();wakeTimer=setInterval(tick,250);
+}
+const cleanWord=text=>text.normalize('NFKC').replace(/[\s，。！？、,.!?]/g,'').toLowerCase();
+wakeButton.onclick=()=>{
+ if(recognition)return finishWake('idle','测试已停止');
+ if(live)return finishWake('fail','请先结束当前会话');
+ const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!Speech)return finishWake('fail','当前浏览器不支持语音识别，请更换浏览器');
+ const word=$('word').value;
+ try{
+ const r=recognition=new Speech();r.lang='zh-CN';r.continuous=false;r.interimResults=false;
+ wakeState('pending','正在准备麦克风…');wakeLimit(15);
+ r.onstart=()=>{if(recognition!==r)return;wakeState('listen',`请说「${word}」`);wakeLimit(8)};
+ r.onresult=e=>{if(recognition!==r)return;const text=e.results[0][0].transcript;const hit=cleanWord(text)===cleanWord(word);finishWake(hit?'pass':'fail',hit?`✓ 已匹配「${word}」`:`未匹配，请再说一次「${word}」`)};
+ r.onnomatch=()=>{if(recognition===r)finishWake('fail','未匹配，请重试')};
+ r.onerror=e=>{if(recognition!==r)return;const info={'not-allowed':'请允许麦克风访问后重试','service-not-allowed':'浏览器未允许语音服务','audio-capture':'麦克风不可用，请检查设备','no-speech':'没有听到声音，请重试',network:'识别服务连接失败，请检查网络'};finishWake('fail',info[e.error]||'语音识别不可用，请重试')};
+ r.onend=()=>{if(recognition===r)finishWake('fail','未收到识别结果，请重试')};r.start();
+ }catch{finishWake('fail','无法启动识别，请检查浏览器与麦克风权限')}
+};
+for(const id of ['word','wake','input'])$(id).addEventListener('change',()=>finishWake());
+function cancelWake(){if(recognition)finishWake('idle','测试已停止')}
+document.querySelector('aside').addEventListener('click',cancelWake,true);
+for(const id of ['minimize','exit'])$(id).addEventListener('click',cancelWake,true);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelWake()});
+window.addEventListener('pagehide',cancelWake);
+</script></body></html>
