@@ -18,10 +18,22 @@ internal sealed partial class Live
         ["session"] = new JsonObject { ["tools"] = next.Functions.DeepClone() }
     };
 
-    private static bool Confirmed(ToolDirectory next, JsonObject data) =>
-        data.Str("error") == "" && data["tools"] is JsonArray names && names.Count == next.Names.Count &&
-        names.All(n => n?.GetValueKind() == JsonValueKind.String) &&
-        new HashSet<string>(names.Select(n => n!.GetValue<string>())).SetEquals(next.Names.Keys);
+    private static bool Confirmed(ToolDirectory next, JsonObject data)
+    {
+        if (data.Str("error") != "" || data["tools"] is not JsonArray names || names.Count != next.Names.Count) return false;
+        var seen = new HashSet<string>();
+        foreach (var node in names)
+        {
+            string? name = node switch
+            {
+                JsonValue v when v.TryGetValue<string>(out var s) => s,
+                JsonObject o => o.Str("name"),
+                _ => null
+            };
+            if (string.IsNullOrEmpty(name) || !seen.Add(name)) return false;
+        }
+        return seen.SetEquals(next.Names.Keys) || seen.SetEquals(next.Names.Values);
+    }
 
     private async Task PumpDirectory()
     {
@@ -58,34 +70,6 @@ internal sealed partial class Live
     private readonly Channel<(string Call, string Output, bool Hangup)> results =
         Channel.CreateUnbounded<(string, string, bool)>();
     private bool toolsReady;
-
-    private async Task ConfigureTools(CancellationToken token)
-    {
-        if (Catalog == null || Catalog.Names.Count == 0 || InvokeTool == null) return;
-        await Control(Update(Catalog), token);
-        // Keep optional tools separate from instructions: a rejected update is atomic.
-        using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
-        budget.CancelAfter(2500);
-        while (true)
-        {
-            JsonObject msg;
-            try { msg = (await Next(budget.Token)).Message ?? throw new Fault("protocol_error"); }
-            catch (OperationCanceledException) when (!token.IsCancellationRequested)
-            {
-                updatesBlocked = true;
-                return;
-            }
-            switch (msg.Str("action"))
-            {
-                case "error": return;
-                case "session.closed": Closed(msg); throw new Fault("network_error");
-                case "session.closing": closing = true; throw new Fault("network_error");
-                case "session.updated":
-                    toolsReady = msg["data"] is JsonObject data && Confirmed(Catalog, data);
-                    return;
-            }
-        }
-    }
 
     private async Task<bool> ToolEvent(string action, JsonObject data)
     {

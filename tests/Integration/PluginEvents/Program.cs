@@ -20,6 +20,7 @@ internal static partial class Program
         Run();
         AtomStateTests.Run();
         AnimationRestartBudgetTests.Run();
+        UsageRecorderTests.Run();
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddEventHub();

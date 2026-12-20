@@ -1,4 +1,4 @@
-﻿using Netor.Seenextor.Core;
+using Netor.Seenextor.Core;
 using Netor.Seenextor.PluginRuntime;
 using Avalonia;
 using Avalonia.VisualTree;
@@ -60,7 +60,7 @@ internal sealed partial class MainWindow : Window
         FontFamily = new FontFamily("Segoe UI, Microsoft YaHei");
         FontSize = 13;
         UseLayoutRounding = false;
-        Title = "Saynext";
+        Title = "saynext";
         using (var image = typeof(MainWindow).Assembly.GetManifestResourceStream(
             OperatingSystem.IsWindows() ? "Assets/Saynext.ico" : "Assets/Saynext.png"))
             Icon = new WindowIcon(image!);
@@ -75,7 +75,7 @@ internal sealed partial class MainWindow : Window
         MinWidth = 620;
         MinHeight = 420;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        AutomationProperties.SetName(this, "Saynext");
+        AutomationProperties.SetName(this, "saynext");
         WindowDecorations = WindowDecorations.None;
         ExtendClientAreaToDecorationsHint = false;
         ExtendClientAreaTitleBarHeightHint = 0;
@@ -135,7 +135,7 @@ internal sealed partial class MainWindow : Window
         {
             Background = StatusBar, BorderBrush = Rule, BorderThickness = new Thickness(0, 1, 0, 0),
             Padding = new Thickness(12, 0, 18, 0),
-            Child = Columns("Auto,*", Copy("Saynext　·　桌面语音助理", 12, Muted), _notice)
+            Child = Columns("Auto,*", Copy("saynext　·　桌面语音助理", 12, Muted), _notice)
         };
         _notice.Foreground = Lavender;
         _notice.HorizontalAlignment = HorizontalAlignment.Right;
@@ -233,7 +233,7 @@ internal sealed partial class MainWindow : Window
         };
         var title = Copy(Titles[page], 16);
         title.FontWeight = FontWeight.Bold;
-        Control headerAction = Copy("0.0.1　/　本地设置", 12, Muted);
+        Control headerAction = Copy(typeof(MainWindow).Assembly.GetName().Version!.ToString(3) + "　/　本地设置", 12, Muted);
         if (page == 5)
         {
             var exit = new Button

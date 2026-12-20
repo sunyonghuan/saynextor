@@ -14,6 +14,7 @@ internal sealed partial class MainWindow
 {
     private VoiceSession _voice = null!;
     private VoiceView _snapshot = null!;
+    private UsageRecorder _usage = null!;
     private int _page, _generation, _refreshPending;
     private TextBlock? _meter;
     private bool _closing;
@@ -47,9 +48,12 @@ internal sealed partial class MainWindow
         var provider = services.BuildServiceProvider();
         _voice = new(provider.GetRequiredService<IPublisher>());
         _snapshot = _voice.Current;
+        _usage = new UsageRecorder(AppContext.BaseDirectory);
         var bus = provider.GetRequiredService<ISubscriber>();
-        var subscription = bus.Subscribe<VoiceView>(VoiceSession.Topic, (_, _) =>
+        var subscription = bus.Subscribe<VoiceView>(VoiceSession.Topic, (_, view) =>
         {
+            _usage.Provider(Prefs.ProviderId);   // cheap set; the recorder reads it when a session starts
+        _usage.Observe(view);   // synchronous, lock-only, never blocks the publisher
             if (Interlocked.Exchange(ref _refreshPending, 1) == 0) Dispatcher.UIThread.Post(RefreshVoice);
             return Task.FromResult(false);
         });
@@ -124,6 +128,8 @@ internal sealed partial class MainWindow
         {
             UpdateTray();
             if (_page <= 3) Navigate(_page);
+            // A finished session lands in usage.jsonl; let the today view pick it up immediately.
+            else if (_page == 4 && last.State != "idle" && _snapshot.State == "idle") Navigate(_page);
         }
         else UpdateLevel();
     }

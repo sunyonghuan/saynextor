@@ -12,5 +12,6 @@
     <PackageReference Include="Avalonia.Desktop" Version="12.2.0" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.0" />
     <Compile Include="../../Host/Netor.Seenextor.PluginRuntime/JsonLines.cs" Link="JsonLines.cs" />
+    <Compile Include="../Core/WindowPosition.cs" Link="WindowPosition.cs" />
   </ItemGroup>
 </Project>

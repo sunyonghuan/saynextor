@@ -24,6 +24,8 @@ internal sealed class ToolScope(string session, CancellationToken lifetime, Plug
     private Dictionary<string, JsonObject> confirmed = new();
     private PluginPeer? provider;
     private long revision = 1;
+    private int invokes;
+    public int InvokeCount { get { lock (gate) return invokes; } }
     private bool syncing;
     private readonly JsonObject hangup = JsonNode.Parse("""
         {"name":"host.hangup","description":"仅在用户明确要求结束当前通话时挂断。","inputSchema":{"type":"object","properties":{},"additionalProperties":false}}
@@ -216,6 +218,7 @@ internal sealed class ToolScope(string session, CancellationToken lifetime, Plug
                     throw new RpcFault("tool_not_found");
                 if (!ToolSchema.Accepts(item["inputSchema"]!.AsObject(), args)) throw new RpcFault("invalid_argument");
                 result = Invoke(source, id, name[(owner.Length + 1)..], args, until, ct);
+                invokes++;
             }
             calls.Add(id, new(name, args, result));
             return result;

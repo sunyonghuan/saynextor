@@ -17,7 +17,6 @@ void Check(bool ok, string label, object? extra = null)
 
 // The host only permits tools to subscribe when "enabled"; emulate that token.
 using var enabled = new CancellationTokenSource();
-JsonObject? catalogFrame = null;
 var catalogTcs = new TaskCompletionSource<JsonObject>(TaskCreationOptions.RunContinuationsAsynchronously);
 
 await using var peer = await PluginPeer.OpenAsync(manifest, handler: (f, ct) =>

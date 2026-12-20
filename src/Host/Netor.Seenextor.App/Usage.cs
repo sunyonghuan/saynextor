@@ -1,6 +1,7 @@
 ﻿using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Netor.Seenextor.Core;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
@@ -204,25 +205,68 @@ internal sealed partial class MainWindow
         };
         Grid.SetColumn(selection, 1);
         timeline.Children.Add(selection);
-        int[] periods = [7, 30, 90];
-        CornerRadius[] corners = [new(3, 0, 0, 3), default, new(0, 3, 3, 0)];
+        // 0 = today (live), otherwise the number of trailing days ending yesterday.
+        int[] periods = [0, 7, 30, 90];
+        CornerRadius[] corners = [new(3, 0, 0, 3), default, default, new(0, 3, 3, 0)];
         var ranges = periods.Select((n, i) => UsageButton(new RadioButton { GroupName = "UsagePeriod" },
-            new TextBlock { Text = $"{n} 天", FontSize = 12, Foreground = Ink,
+            new TextBlock { Text = n == 0 ? "今日" : $"{n} 天", FontSize = 12, Foreground = Ink,
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
-            $"近 {n} 天（截至昨日）", corners[i])).ToArray();
+            n == 0 ? "今日（实时，按小时）" : $"近 {n} 天（截至昨日）", corners[i])).ToArray();
+        // Snapshot once per period change so all readouts agree on the same data.
+        UsageSummary? usage = null;
+        int selectedPeriod = periods[0];
+        string? providerFilter = null;   // null = all providers
+        int replayIndex = -1;            // -1 = summary; otherwise index into usage.Samples
+        bool replayPaused = false;
+        DispatcherTimer? replayTimer = null;
+        Action? repaint = null;   // assigned after every control it touches exists
+        var hours = new Grid();   // 24 hourly bars for the today view
+        hours.ColumnDefinitions = new ColumnDefinitions(string.Join(",", Enumerable.Repeat("*", 24)));
+        var hourBars = Enumerable.Range(0, 24).Select(_ => new Border
+        {
+            VerticalAlignment = VerticalAlignment.Bottom, Background = Lavender, CornerRadius = new CornerRadius(1),
+            MinHeight = 1, IsHitTestVisible = false
+        }).ToArray();
+        for (int i = 0; i < 24; i++) { Grid.SetColumn(hourBars[i], i); hours.Children.Add(hourBars[i]); }
+        Grid.SetColumnSpan(hours, 2);
+        timeline.Children.Add(hours);
+        void Load(int days)
+        {
+            var today = DateTime.Today;
+            selectedPeriod = days;
+            bool live = days == 0;
+            DateTimeOffset to = live ? DateTimeOffset.Now : new DateTimeOffset(today);
+            DateTimeOffset from = live ? new DateTimeOffset(today) : new DateTimeOffset(today.AddDays(-days));
+            usage = _usage.Query(from, to, providerFilter);
+            replayTimer?.Stop(); replayTimer = null; replayIndex = -1; replayPaused = false;
+            period.Text = live ? "今日合计" : $"{days} 天合计";
+            date.Text = live
+                ? $"{today:MM/dd} · 实时至 {DateTime.Now:HH:mm}"
+                : $"{today.AddDays(-days):MM/dd} – {today.AddDays(-1):MM/dd} · {days} 天";
+            // Day view: the highlight spans the selected window across a 90-day track.
+            // Today view: the highlight spans the elapsed part of the day; bars show minutes per hour.
+            timeline.ColumnDefinitions[0].Width = new GridLength(live ? 0 : 90 - days, GridUnitType.Star);
+            timeline.ColumnDefinitions[1].Width = new GridLength(live ? 1 : days, GridUnitType.Star);
+            hours.IsVisible = live;
+            double max = live ? usage.PerHour.Values.DefaultIfEmpty(0).Max() : 0;
+            for (int h = 0; h < 24; h++)
+            {
+                double m = live ? usage.PerHour.GetValueOrDefault(h) : 0;
+                hourBars[h].Height = max > 0 ? Math.Max(2, m / max * Math.Max(8, (timeline.Height > 0 ? timeline.Height : 44) * .55)) : 0;
+                hourBars[h].Opacity = m > 0 ? 1 : 0;
+            }
+        }
         UsageChoices(ranges, i =>
         {
-            var days = periods[i];
-            var today = DateTime.Today;
-            period.Text = $"{days} 天合计";
-            timeline.ColumnDefinitions[0].Width = new GridLength(90 - days, GridUnitType.Star);
-            timeline.ColumnDefinitions[1].Width = new GridLength(days, GridUnitType.Star);
-            date.Text = $"{today.AddDays(-days):MM/dd} – {today.AddDays(-1):MM/dd} · {days} 天";
+            Load(periods[i]);
+            repaint?.Invoke();
         });
         var toggle = UsageButton(new ToggleButton(),
             Glyph("M12 3a9 9 0 0 1 9 9M12 21a9 9 0 0 1-9-9M5 6l1-1M19 18l-1 1M15.5 12a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0"), "仪表持续动效");
-        var play = UsageButton(new Button { IsEnabled = false }, Glyph("M7 4L20 12L7 20Z"), "回放不可用：暂无历史记录");
-        var reset = UsageButton(new Button(), Glyph("M20 10a8 8 0 1 0 -1 7M20 4v6h-6"), "重置为近 7 天、语音分钟和全部供应商");
+        var playIcon = Glyph("M7 4L20 12L7 20Z");
+        var play = UsageButton(new Button { IsEnabled = false }, playIcon, "回放不可用：暂无历史记录");
+        void SetPlayIcon(string path) { ((Avalonia.Controls.Shapes.Path)((Viewbox)playIcon).Child!).Data = Geometry.Parse(path); }
+        var reset = UsageButton(new Button(), Glyph("M20 10a8 8 0 1 0 -1 7M20 4v6h-6"), "重置为今日、语音分钟和全部供应商");
         var clock = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
         var elapsed = new System.Diagnostics.Stopwatch();
         void Update()
@@ -255,16 +299,32 @@ internal sealed partial class MainWindow
             Update();
         };
         dial.DetachedFromVisualTree += (_, _) => { clock.Stop(); PropertyChanged -= WindowChanged; };
-        var source = Copy("全部供应商", 12);
-        source.Foreground = Lavender;
-        var headings = Columns("16*,10*,7*,7*,7*", source, Copy("分钟", 12), Copy("会话", 12), Copy("搜索", 12), Copy("待核对", 12));
+        // The provider label is a filter: click to step all → provider A → provider B → all.
+        var sourceLabel = new TextBlock
+        {
+            Text = "全部供应商", FontSize = 12, Foreground = Lavender,
+            HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Center,
+            // UsageButton puts content flush against the face; keep the text off the border.
+            Margin = new Thickness(8, 0, 8, 0), TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        var source = UsageButton(new Button(), sourceLabel, "全部供应商");
+        source.Padding = new Thickness(0);
+        source.Background = Brushes.Transparent;
+        source.BorderThickness = new Thickness(0);
+        var headings = Columns("16*,10*,7*,7*,7*", source, Copy("分钟", 12), Copy("会话", 12), Copy("工具", 12), Copy("待核对", 12));
         headings.Height = 25;
         foreach (var cell in headings.Children.Skip(1)) cell.HorizontalAlignment = HorizontalAlignment.Right;
-        var readout = Stack(headings, new Border { Height = 1, Background = Rule },
-            Copy("暂无可回放的历史记录", 12, Muted));
+        var placeholder = Copy("暂无可回放的历史记录", 12, Muted);
+        var readout = Stack(headings, new Border { Height = 1, Background = Rule }, placeholder);
         readout.Margin = new Thickness(0, 10, 5, 0);
-        var labels = new[] { "语音分钟", "会话时段", "联网搜索", "待核对" };
-        string[] tips = ["已确认语音时长（分钟）", "已结束会话数（按开始小时）", "已确认的成功联网搜索次数", "待核对会话数"];
+        // One row per provider; built on demand so the list tracks the current window.
+        var providerRows = new StackPanel { Spacing = 2 };
+        readout.Children.Add(providerRows);
+        var amount = Copy("—", 25);
+        var name = Copy("暂无历史", 12, Muted);
+        var chart = new UsageChart { Margin = new Thickness(33, 13, 13, 20) };
+        var labels = new[] { "语音分钟", "会话时段", "工具调用", "待核对" };
+        string[] tips = ["唤醒连接成功到挂断的累计分钟", "已结束会话数（按开始日期）", "已路由到工具插件的调用次数", "设备释放未确认的会话数"];
         string[] symbols = [Symbols[3], "M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18M12 7v5l4 2",
             "M10 3a7 7 0 1 1 0 14a7 7 0 1 1 0-14M15 15l6 6", "M2 12h6l3-9 4 18 2-9h5"];
         var metrics = labels.Select((label, index) =>
@@ -279,26 +339,156 @@ internal sealed partial class MainWindow
             var row = Across(Glyph(symbols[index], 18, Lavender), values);
             row.VerticalAlignment = VerticalAlignment.Center;
             var button = UsageButton(new RadioButton { GroupName = "UsageMetric" }, row, tips[index]);
-            AutomationProperties.SetName(button, $"{label}，暂无数据");
             return (button, row, value);
         }).ToArray();
         var tracks = metrics.Select(m => m.button).ToArray();
         var empty = Copy("", 13, Muted);
         empty.HorizontalAlignment = HorizontalAlignment.Center;
+        int selectedMetric = 0;
+        // "联网搜索" is not a thing in this product; the slot shows tool calls instead.
+        string MetricValue(int i, UsageSummary? s) => s == null ? "—" : i switch
+        {
+            0 => s.Minutes.ToString("0.0"),
+            1 => s.Sessions.ToString(),
+            2 => s.ToolCalls.ToString(),
+            _ => "0"
+        };
+        string MetricName(int i, UsageSummary? s) => $"{labels[i]}，" + (s == null ? "暂无数据" : MetricValue(i, s));
+        void PaintMetric()
+        {
+            var view = usage;
+            bool replaying = replayIndex >= 0 && usage is { Samples.Count: > 0 };
+            UsageSample? sample = replaying ? usage!.Samples[Math.Min(replayIndex, usage.Samples.Count - 1)] : null;
+            if (sample != null)
+                view = new(sample.Sessions, sample.Minutes, sample.ToolCalls, usage!.PerDay, usage.PerHour, [], [], usage.Buckets);
+            for (int i = 0; i < metrics.Length; i++)
+            {
+                metrics[i].value.Text = MetricValue(i, view);
+                AutomationProperties.SetName(metrics[i].button, MetricName(i, view));
+            }
+            bool any = view is { Sessions: > 0 };
+            amount.Text = any ? view!.Minutes.ToString("0.0") : "—";
+            title.Text = labels[selectedMetric];
+            empty.Text = any ? "" : "暂无" + labels[selectedMetric] + "记录";
+            if (sample != null) date.Text = selectedPeriod == 0
+                ? $"{DateTime.Today:MM/dd} {sample.Bucket}:00 · 回放 {sample.Index + 1}/{usage!.Samples.Count}"
+                : $"{sample.Bucket} · 回放 {sample.Index + 1}/{usage!.Samples.Count}";
+            // Keep the play glyph in step with replay state, including after a Load() reset.
+            SetPlayIcon(replayIndex < 0 ? "M7 4L20 12L7 20Z" : PlayIcon());
+            chart.Set(usage?.Buckets ?? [], selectedMetric, replayIndex);
+            name.Text = !any ? "暂无历史"
+                : selectedPeriod == 0 ? $"今日 · {usage!.Sessions} 次会话"
+                : $"近 {selectedPeriod} 天 · {usage!.Sessions} 次会话";
+            play.IsEnabled = any;
+            UsageTip(play, any ? "回放会话时段" : "回放不可用：暂无历史记录");
+            // Provider breakdown: visible when unfiltered; a single row when filtered.
+            providerRows.Children.Clear();
+            var rows = usage?.ByProvider ?? [];
+            if (providerFilter != null && usage is { Sessions: > 0 })
+            {
+                var one = rows.FirstOrDefault(r => r.ProviderId == providerFilter);
+                rows = one == null ? [] : [one];
+            }
+            if (rows.Count == 0)
+            {
+                placeholder.Text = any ? "暂无可回放的历史记录" : "暂无历史记录";
+                placeholder.IsVisible = true;
+            }
+            else
+            {
+                placeholder.IsVisible = false;
+                foreach (var r in rows)
+                {
+                    // Same column geometry as the header row so the numbers line up under it.
+                    var line = Columns("16*,10*,7*,7*,7*",
+                        Cell(r.ProviderId.Length == 0 ? "未知供应商" : r.ProviderId, TextAlignment.Left),
+                        Cell(r.Minutes.ToString("0.0"), TextAlignment.Right),
+                        Cell(r.Sessions.ToString(), TextAlignment.Right),
+                        Cell(r.ToolCalls.ToString(), TextAlignment.Right),
+                        Cell("0", TextAlignment.Right));
+                    line.Height = 20;
+                    providerRows.Children.Add(line);
+                }
+            }
+        }
+        static TextBlock Cell(string text, TextAlignment align)
+        {
+            var c = Copy(text, 12); c.TextWrapping = TextWrapping.NoWrap;
+            c.TextAlignment = align; c.HorizontalAlignment = HorizontalAlignment.Stretch; return c;
+        }
         UsageChoices(tracks, i =>
         {
-            title.Text = labels[i];
-            empty.Text = "暂无" + labels[i] + "记录";
+            selectedMetric = i;
+            repaint?.Invoke();
         });
-        reset.Click += (_, _) => { ranges[0].IsChecked = true; tracks[0].IsChecked = true; };
-        var plot = new Grid { Children = { new Graticule { Margin = new Thickness(33, 13, 13, 20) }, empty },
+        string PlayIcon() => replayTimer != null && !replayPaused ? "M7 4H11V20H7Z M13 4H17V20H13Z" : "M7 4L20 12L7 20Z";
+        void StopReplay()
+        {
+            replayTimer?.Stop(); replayTimer = null;
+            if (replayIndex >= 0) { replayIndex = -1; replayPaused = false; }
+            SetPlayIcon("M7 4L20 12L7 20Z");
+        }
+        void StartReplay()
+        {
+            if (usage is not { Samples.Count: > 0 }) return;
+            replayIndex = 0; replayPaused = false;
+            SetPlayIcon(PlayIcon());
+            UsageTip(play, "暂停回放");
+            // ~1.4s per bucket: long enough to read each step, short enough not to drag on a 90-day view.
+            replayTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1400) };
+            replayTimer.Tick -= ReplayTick; replayTimer.Tick += ReplayTick;
+            replayTimer.Start();
+            repaint?.Invoke();
+        }
+        void ReplayTick(object? sender, EventArgs e)
+        {
+            if (replayPaused || usage == null) return;
+            if (replayIndex + 1 >= usage.Samples.Count)
+            {
+                replayTimer!.Stop(); replayPaused = true;
+                SetPlayIcon("M20 10a8 8 0 1 0 -1 7M20 4v6h-6");
+                UsageTip(play, "回放结束，重新回放");
+                return;
+            }
+            replayIndex++;
+            repaint?.Invoke();
+        }
+        play.Click += (_, _) =>
+        {
+            if (replayIndex < 0) StartReplay();
+            else if (replayPaused && replayIndex + 1 >= usage!.Samples.Count) { replayIndex = -1; StartReplay(); }
+            else { replayPaused = !replayPaused; SetPlayIcon(PlayIcon()); UsageTip(play, replayPaused ? "继续回放" : "暂停回放"); }
+        };
+        void Escape(object? sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Escape || replayIndex < 0) return;
+            StopReplay(); Load(selectedPeriod); repaint?.Invoke(); e.Handled = true;
+        }
+        KeyDown += Escape;
+        source.Click += (_, _) =>
+        {
+            var ids = _usage.Providers();
+            int next = providerFilter == null ? 0 : (ids.ToList().IndexOf(providerFilter) + 1) % (ids.Count + 1);
+            providerFilter = next >= ids.Count ? null : ids[next];
+            sourceLabel.Text = providerFilter ?? "全部供应商";
+            UsageTip(source, providerFilter == null ? "全部供应商" : $"仅 {providerFilter}");
+            Load(selectedPeriod);
+            repaint?.Invoke();
+        };
+        reset.Click += (_, _) =>
+        {
+            ranges[0].IsChecked = true; tracks[0].IsChecked = true;
+            providerFilter = null;
+            sourceLabel.Text = "全部供应商";
+            UsageTip(source, "全部供应商");
+        };
+        var plot = new Grid { Children = { chart, empty },
             Background = new RadialGradientBrush
             {
                 Center = new RelativePoint(.5, 1, RelativeUnit.Relative),
                 GradientOrigin = new RelativePoint(.5, 1, RelativeUnit.Relative),
                 GradientStops = { new GradientStop(Color.Parse("#177769E8"), 0), new GradientStop(Colors.Transparent, 1) }
             } };
-        var amount = Copy("—", 25);
         var unit = Copy("确认分钟", 11, Muted);
         var legend = Stack(period, amount, unit);
         legend.Spacing = 0;
@@ -306,16 +496,19 @@ internal sealed partial class MainWindow
         foreach (var text in legend.Children) text.HorizontalAlignment = HorizontalAlignment.Center;
         var gauge = new Grid { Children = { new Viewbox { Child = dial }, legend } };
         var summary = Columns("220,12,*", gauge, new Border(), readout);
-        var name = Copy("暂无历史", 12, Muted);
+        // Every control PaintMetric touches now exists: initial paint, then wire repaint.
+        Load(periods[0]);
+        PaintMetric();
+        repaint = PaintMetric;
         var separator = new Border { Height = 16, Width = 1, Background = Rule };
-        var bar = Columns("*,28,4,28,21,150,10,28", name, toggle, new Border(), play, separator,
-            Columns("*,*,*", ranges), new Border(), reset);
+        var bar = Columns("*,28,4,28,21,190,10,28", name, toggle, new Border(), play, separator,
+            Columns("*,*,*,*", ranges), new Border(), reset);
         var toolbar = new Border { BorderBrush = Rule, BorderThickness = new Thickness(0,0,0,1), Child = bar };
         var strip = Columns("*,*,*,*", tracks);
         strip.ColumnSpacing = 4;
         strip.Margin = new Thickness(0, 2);
         var status = Columns("*,Auto", title, date);
-        var hint = Columns("*,Auto", Copy("90 天语音 · 截至昨日", 11, Muted), Copy("仅计已确认用量", 11, Muted));
+        var hint = Columns("*,Auto", Copy("语音分钟按连接成功到挂断计", 11, Muted), Copy("仅计已确认用量", 11, Muted));
         var dashboard = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*,Auto,Auto,Auto") };
         foreach (var item in new Control[] { toolbar, summary, strip, plot, status, timeline, hint })
         {
@@ -352,7 +545,7 @@ internal sealed partial class MainWindow
             headings.ColumnDefinitions = new ColumnDefinitions(narrow ? "97,*,40,39,42" : "16*,10*,7*,7*,7*");
             date.FontSize = title.FontSize = narrow ? 11 : 12;
             bar.ColumnDefinitions[4].Width = new GridLength(narrow ? 13 : 21);
-            bar.ColumnDefinitions[5].Width = new GridLength(narrow ? 132 : 150);
+            bar.ColumnDefinitions[5].Width = new GridLength(narrow ? 168 : 190);
             bar.ColumnDefinitions[6].Width = new GridLength(narrow ? 6 : 10);
             toolbar.Height = tiny ? 32 : low ? 34 : 38;
             summary.Height = tiny ? 98 : low ? Clamp(h - 310, 108, 154) : Clamp(h * .31, 110, 230);
@@ -377,7 +570,8 @@ internal sealed partial class MainWindow
         }
         void Resize(object? sender, SizeChangedEventArgs e) => Fit();
         Fit();
-        slot.AttachedToVisualTree += (_, _) => { _body.SizeChanged += Resize; Fit(); };
+        slot.AttachedToVisualTree += (_, _) => { _body.SizeChanged += Resize; Fit(); Load(selectedPeriod); repaint?.Invoke(); };
+        slot.DetachedFromVisualTree += (_, _) => { StopReplay(); Load(selectedPeriod); KeyDown -= Escape; repaint?.Invoke(); };
         slot.DetachedFromVisualTree += (_, _) => _body.SizeChanged -= Resize;
         var page = new UsageTween(this, slot);
         Control? balance = null;
@@ -390,21 +584,100 @@ internal sealed partial class MainWindow
         return new DockPanel { Children = { header, slot } };
     }
 
-    private sealed class Graticule : Control
+    // Grid + data layer. Minutes draw as an area line; the other metrics draw as bars.
+    // Replay highlights the bucket under the playhead.
+    private sealed class UsageChart : Control
     {
+        private IReadOnlyList<UsageBucket> buckets = [];
+        private int metric, highlight = -1;
+        public void Set(IReadOnlyList<UsageBucket> data, int selected, int replayIndex)
+        {
+            buckets = data; metric = selected; highlight = replayIndex;
+            InvalidateVisual();
+        }
+
         public override void Render(DrawingContext c)
         {
+            double w = Bounds.Width, h = Bounds.Height;
+            if (w <= 0 || h <= 0) return;
+            // Keep markers and bars off the exact edges so they are not clipped.
+            const double Pad = 6;
+            double iw = Math.Max(1, w - Pad * 2);
             var pen = new Pen(Rule, .5);
-            for (int i = 0; i <= 6; i++)
+            for (int i = 0; i <= 6; i++) c.DrawLine(pen, new(w * i / 6, 0), new(w * i / 6, h));
+            for (int i = 0; i <= 4; i++) c.DrawLine(pen, new(0, h * i / 4), new(w, h * i / 4));
+            if (buckets.Count == 0) return;
+
+            // Today shows 24 fixed hour slots; history shows one slot per data bucket.
+            bool hourly = buckets.Count <= 24 && buckets[0].Bucket.Length == 2;
+            int slots = hourly ? 24 : buckets.Count;
+            var index = buckets.Select((b, i) => (b, i)).ToDictionary(x => x.b, x => x.i);
+            Func<UsageBucket, int> slot = b => hourly ? int.Parse(b.Bucket) : index[b];
+            double max = buckets.Max(b => Value(b));
+            if (max <= 0) max = 1;
+            double baseline = h - 1;
+
+            if (metric == 0)
             {
-                double x = Bounds.Width * i / 6;
-                c.DrawLine(pen, new(x, 0), new(x, Bounds.Height));
+                // Area + line for minutes. Hours with no data drop to zero so the shape is honest.
+                var points = new List<Point>();
+                for (int i = 0; i < slots; i++)
+                {
+                    var b = buckets.FirstOrDefault(x => slot(x) == i);
+                    double v = b == null ? 0 : Value(b);
+                    points.Add(new(slots == 1 ? w / 2 : Pad + iw * i / (slots - 1), baseline - v / max * (h - 8)));
+                }
+                if (points.Count >= 2)
+                {
+                    var geo = new StreamGeometry();
+                    using (var ctx = geo.Open())
+                    {
+                        ctx.BeginFigure(points[0], false);
+                        foreach (var pt in points.Skip(1)) ctx.LineTo(pt);
+                        ctx.EndFigure(false);
+                        ctx.BeginFigure(new(points[0].X, baseline), true);
+                        foreach (var pt in points) ctx.LineTo(pt);
+                        ctx.LineTo(new(points[^1].X, baseline));
+                        ctx.EndFigure(true);
+                    }
+                    c.DrawGeometry(new LinearGradientBrush
+                    {
+                        StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+                        GradientStops = { new GradientStop(Color.Parse("#559581FF"), 0), new GradientStop(Color.Parse("#009581FF"), 1) }
+                    }, null, geo);
+                    c.DrawLine(new Pen(Lavender, 1.5, lineCap: PenLineCap.Round), points[0], points[1]);
+                    for (int i = 1; i < points.Count - 1; i++) c.DrawLine(new Pen(Lavender, 1.5, lineCap: PenLineCap.Round), points[i], points[i + 1]);
+                    foreach (var pt in points) c.DrawEllipse(Brushes.White, null, pt, 2, 2);
+                }
             }
-            for (int i = 0; i <= 4; i++)
+            else
             {
-                double y = Bounds.Height * i / 4;
-                c.DrawLine(pen, new(0, y), new(Bounds.Width, y));
+                // Bars for sessions / tool calls / pending.
+                double gap = Math.Max(2, iw / slots * .18), barW = Math.Max(2, iw / slots - gap);
+                for (int i = 0; i < slots; i++)
+                {
+                    var b = buckets.FirstOrDefault(x => slot(x) == i);
+                    double v = b == null ? 0 : Value(b);
+                    if (v <= 0) continue;
+                    double bh = Math.Max(2, v / max * (h - 8));
+                    double x = Pad + iw * i / slots + gap / 2;
+                    bool lit = highlight >= 0 && b != null && index[b] == highlight;
+                    var fill = new LinearGradientBrush
+                    {
+                        StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative), EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+                        GradientStops = { new GradientStop(Color.Parse(lit ? "#DD9581FF" : "#889581FF"), 0), new GradientStop(Color.Parse(lit ? "#997760B5" : "#447760B5"), 1) }
+                    };
+                    c.FillRectangle(fill, new Rect(x, baseline - bh, barW, bh), 2f);
+                }
             }
+
+            // Playhead for replay.
+            if (highlight >= 0 && highlight < buckets.Count)
+            {
+                double x = Pad + iw * (hourly ? (slot(buckets[highlight]) + .5) / slots : (highlight + .5) / slots);
+                c.DrawLine(new Pen(new SolidColorBrush(Color.Parse("#B3BAA9FF")), 1, dashStyle: DashStyle.Dash), new(x, 0), new(x, h));
+            }
+            double Value(UsageBucket b) => metric switch { 0 => b.Minutes, 1 => b.Sessions, 2 => b.ToolCalls, _ => b.Pending };
         }
     }
 

@@ -64,6 +64,8 @@ internal sealed class ParticleLayer : Control
     private readonly Pen edge = new(Brush.Parse("#57d0faff"), .8), ring = new(Brush.Parse("#63f5ff"), 2.2),
         ripple = new(Brush.Parse("#59efff"), 1.25);
     internal Point Origin, Mouse;
+    internal bool Hover { get; set; }
+    internal int PaddingOverride => Ripple ? 31 : 0;
     internal bool Ripple => weights[3] > .001;
     private double time, volume, pulse, width, extra, scroll, gain;
     private int phase, side;

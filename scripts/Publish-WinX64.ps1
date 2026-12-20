@@ -22,6 +22,7 @@ $projects = [ordered]@{
     'Netor.Seenextor.App' = 'Host/Netor.Seenextor.App/Netor.Seenextor.App.csproj'
     Moss = 'Providers/Moss/Netor.Seenextor.Providers.Moss.csproj'
     Atom = 'Animations/Atom/Netor.Seenextor.Animations.Atom.csproj'
+    Blink = 'Animations/Blink/Netor.Seenextor.Animations.Blink.csproj'
     Notes = 'Tools/Notes/Netor.Seenextor.Tools.Notes.csproj'
 }
 $offline = @{

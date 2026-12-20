@@ -43,6 +43,7 @@ foreach ($model in 'en.phone','tokens.txt',"decoder-$suffix.onnx","encoder-$suff
 # Pin reviewed manifests (including all keys) to reject duplicate keys and extra config.
 $packages = @(
     @{Id='atom'; Role='animation'; Dir='Atom'; Manifest='src/Animations/Atom/plugin.json'; Hash='F081EF5E8C99E303862A1CAF4A5731FD63D2CE455DE37B5DCB500B202A588A15'},
+    @{Id='blink'; Role='animation'; Dir='Blink'; Manifest='src/Animations/Blink/plugin.json'; Hash='43ABB152F14149A3B1F0D4D9855FE3752A8F9797B1BDEDB418DF91E0447489C2'},
     @{Id='moss'; Role='provider'; Dir='Moss'; Manifest="$src/Moss/plugin.json"; Hash='90AD318FB4A83901675B9AC0E2066691C3F43E4B9655130A5E1126B45BCAB794'},
     @{Id='notes'; Role='tools'; Dir='Notes'; Manifest='src/Tools/Notes/plugin.json'; Hash='2652003DDC84164E46A023BF1A27B365A654CB5BCF1E4F918D4EBF27DFF65C0E'}
 )
@@ -60,7 +61,10 @@ foreach ($pkg in $packages) {
     $plan["plugins/$id/plugin.json"] = $pkg.Manifest
     $plan["plugins/$id/win-x64/$exe"] = "$src/$($pkg.Dir)/$exe"
 }
-foreach ($dll in $ui) { $plan["plugins/atom/win-x64/$dll"] = "$src/Atom/$dll" }
+foreach ($dll in $ui) {
+    $plan["plugins/atom/win-x64/$dll"] = "$src/Atom/$dll"
+    $plan["plugins/blink/win-x64/$dll"] = "$src/Blink/$dll"
+}
 # The provider opens audio through SDL2; it must load from the provider's own directory.
 $plan['plugins/moss/win-x64/SDL2.dll'] = "$src/Netor.Seenextor.App/SDL2.dll"
 $parent = PlainPath 'outputs'

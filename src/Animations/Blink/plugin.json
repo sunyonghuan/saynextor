@@ -1,0 +1,14 @@
+{
+  "id": "blink",
+  "role": "animation",
+  "version": "0.0.1",
+  "protocolMajor": 1,
+  "entrypoints": {
+    "win-x64": "win-x64/blink.animation.exe",
+    "win-arm64": "win-arm64/blink.animation.exe",
+    "linux-x64": "linux-x64/blink.animation",
+    "linux-arm64": "linux-arm64/blink.animation",
+    "osx-x64": "osx-x64/blink.animation",
+    "osx-arm64": "osx-arm64/blink.animation"
+  }
+}

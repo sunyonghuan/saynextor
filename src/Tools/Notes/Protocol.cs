@@ -43,7 +43,7 @@ internal static class Protocol
 
     public static JsonObject Identity() => new()
     {
-        ["id"] = "notes", ["role"] = "tools", ["version"] = "0.0.1", ["protocolMajor"] = 1,
+        ["id"] = "notes", ["role"] = "tools", ["version"] = typeof(Protocol).Assembly.GetName().Version!.ToString(3), ["protocolMajor"] = 1,
         ["protocolMinor"] = 1, ["capabilities"] = new JsonArray()
     };
 }

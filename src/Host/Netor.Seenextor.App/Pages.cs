@@ -15,7 +15,7 @@ internal sealed partial class MainWindow
     private Control Overview()
     {
         bool idle = Idle;
-        var brand = Copy("Saynext", 38);
+        var brand = Copy("saynext", 38);
         brand.Foreground = new SolidColorBrush(Color.Parse("#F6F6FF"));
         brand.FontWeight = FontWeight.Bold;
         var talk = IconAction(idle ? Mic : Stop, idle ? "开启语音（可能计费）" : "挂断", () =>
@@ -128,6 +128,13 @@ internal sealed partial class MainWindow
             MetricControl("工具总数", ToolCounts(enabled), $"已启用插件 {enabled} 个，内置工具 1 个", enabled == 0 ? "1 个工具" : "通话时加载", 2)));
     }
 
+    private static string AnimationName(string id) => id switch
+    {
+        "atom" => "微元 Atom",
+        "blink" => "小眸 Blink",
+        _ => id
+    };
+
     private string Selection(string role, string? id)
     {
         if (id is null) return role == "animation" ? "内置 · 玻璃原子" : "未配置";
@@ -154,8 +161,7 @@ internal sealed partial class MainWindow
     {
         var plugins = _catalog.For(role).ToArray();
         List<string> labels = [Selection(role, null)];
-        labels.AddRange(plugins.Select(p => role == "animation" && p.Id == "atom"
-            ? $"微元 Atom · {p.Version}" : $"{p.Id} · {p.Version}"));
+        labels.AddRange(plugins.Select(p => $"{(role == "animation" ? AnimationName(p.Id) : p.Id)} · {p.Version}"));
         int index = Array.FindIndex(plugins, p => p.Id == current) + 1;
         if (current != null && index == 0)
         {
@@ -234,7 +240,7 @@ internal sealed partial class MainWindow
         }
         Add(null, "内置 · 玻璃原子");
         foreach (var plugin in installed)
-            Add(plugin.Id, $"{(plugin.Id == "atom" ? "微元 Atom" : plugin.Id)} · {plugin.Version}");
+            Add(plugin.Id, $"{AnimationName(plugin.Id)} · {plugin.Version}");
         if (Prefs.AnimationId is string missing && !installed.Any(p => p.Id == missing))
             rows.Add(Line("不可用", Copy(missing, 12, Muted)));
         return Stack(Copy("选择一款桌面动画，切换时保持当前会话。", 12, Muted), Heading("效果预览"),

@@ -5,7 +5,7 @@ using Netor.Seenextor.PluginRuntime;
 
 namespace Netor.Seenextor.Core;
 
-public sealed record VoiceView(long Revision, string State, string Connection, double Level, string Note) : IEventArgs
+public sealed record VoiceView(long Revision, string State, string Connection, double Level, string Note, int ToolCalls = 0) : IEventArgs
 {
     public string ID { get; set; } = Guid.NewGuid().ToString("N");
 }
@@ -25,13 +25,16 @@ public sealed class VoiceSession(IPublisher publisher)
 
     private void Commit(string? state = null, string? connection = null, double? level = null, string? note = null)
     {
+        int calls = this.tools?.InvokeCount ?? lastToolCalls;
+        if (this.tools != null) lastToolCalls = calls;
         view = new(view.Revision + 1, state ?? view.State, connection ?? view.Connection,
-            level ?? view.Level, note ?? view.Note);
+            level ?? view.Level, note ?? view.Note, calls);
         Events.Commit(session, state, response, connection, level);
         publisher.Publish<VoiceView>(Topic, view);
     }
 
     private ToolScope? tools;
+    private int lastToolCalls;   // survives tools = null so the idle event still carries the count
 
     public void EnableTool(Plugin plugin, bool enabled)
     {
@@ -49,6 +52,7 @@ public sealed class VoiceSession(IPublisher publisher)
             auditAttempt++;
             Audit("start");
             session = id = Guid.NewGuid().ToString("N");
+            lastToolCalls = 0;
             starting = new();
             token = starting.Token;
             scope = tools = new ToolScope(id, token, Events, message =>

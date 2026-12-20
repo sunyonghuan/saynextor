@@ -33,7 +33,6 @@ internal sealed partial class Live
         stop.CancelAfter(15000);
         try
         {
-            audio.Start(playbackOnly: true);
             stage = "attach";
             await Initialize(stop.Token);
             active = true;

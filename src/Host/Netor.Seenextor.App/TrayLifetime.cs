@@ -108,7 +108,7 @@ internal sealed partial class MainWindow
     private void UpdateTray()
     {
         if (_closing || (tray == null && windowsTray == null)) return;
-        var tip = $"Saynext · {(Idle ? _wakeState : StateLabel)}";
+        var tip = $"saynext · {(Idle ? _wakeState : StateLabel)}";
         windowsTray?.Update(tip, CanTrayInterrupt, CanTrayHangup);
         if (tray == null) return;
         tray.ToolTipText = tip;

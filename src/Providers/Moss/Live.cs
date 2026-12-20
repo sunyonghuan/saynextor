@@ -90,6 +90,27 @@ internal sealed partial class Live(Request start, Action<string, string?, JsonOb
         if (probe == null) VoiceLog.Mark(value, error);
     }
 
+    private Task? devices;
+    private async Task OpenDevices(CancellationToken token)
+    {
+        // A welcome probe only needs playback. A real session opens both devices.
+        Phase(VoiceStage.Device);
+        try
+        {
+            await Task.Run(() =>
+            {
+                token.ThrowIfCancellationRequested();
+                audio.Start(playbackOnly: probe != null);
+            }, token);
+        }
+        catch (Exception ex) when (ex is not Fault && ex is not OperationCanceledException)
+        {
+            throw new Fault("device_unavailable");
+        }
+    }
+
+    // Connect, then confirm every configuration step in order. Audio devices open last,
+    // after session.update is acknowledged, so no device is live while the session is shaped.
     private async Task Initialize(CancellationToken token)
     {
         var c = Config(start.Payload);
@@ -113,20 +134,35 @@ internal sealed partial class Live(Request start, Action<string, string?, JsonOb
                 throw new Fault("invalid_argument", "voiceId");
             voiceConfirmed = true;
         }
-        if (c.Str("instructions") is string rules && !string.IsNullOrWhiteSpace(rules))
+        // Rules and tools share one update and are confirmed before any audio is enabled.
+        var session = new JsonObject();
+        if (c.Str("instructions") is string rules && !string.IsNullOrWhiteSpace(rules)) session["instructions"] = rules;
+        bool tools = Catalog is { Names.Count: > 0 } && InvokeTool != null;
+        if (tools) session["tools"] = Catalog!.Functions.DeepClone();
+        if (session.Count > 0)
         {
-            Phase(VoiceStage.Instructions);
-            await Control(new() { ["action"] = "session.update", ["session"] = new JsonObject { ["instructions"] = rules } }, token);
+            if (session.ContainsKey("instructions")) Phase(VoiceStage.Instructions);
+            if (tools) Phase(VoiceStage.Tools);
+            await Control(new() { ["action"] = "session.update", ["session"] = session }, token);
             var data = await Expect("session.updated", token);
-            if (data["error"] != null && data.Str("error") != "") throw new Fault("invalid_argument", "instructions");
+            if (data.Str("error") is { Length: > 0 })
+            {
+                // The server rejected the whole update. Retry once without tools so voice still works.
+                if (tools && session.ContainsKey("instructions"))
+                {
+                    updatesBlocked = true;
+                    await Control(new() { ["action"] = "session.update", ["session"] = new JsonObject { ["instructions"] = session["instructions"]!.DeepClone() } }, token);
+                    data = await Expect("session.updated", token);
+                    tools = false;
+                }
+                if (data.Str("error") is { Length: > 0 }) throw new Fault("invalid_argument", tools ? "items" : "instructions");
+            }
+            if (tools) toolsReady = Confirmed(Catalog!, data);
         }
-        token.ThrowIfCancellationRequested();
-        Phase(VoiceStage.Tools);
-        await ConfigureTools(token);
-        token.ThrowIfCancellationRequested();
+        // Devices open only after the session is fully configured, exactly as the protocol orders it.
         Phase(VoiceStage.Device);
-        if (probe == null) audio.Start();
-        token.ThrowIfCancellationRequested();
+        devices ??= OpenDevices(token);
+        await devices;
     }
 
     private async Task Welcome(CancellationToken token)
@@ -243,7 +279,8 @@ internal sealed partial class Live(Request start, Action<string, string?, JsonOb
             }
             await Progress();
             long now = Environment.TickCount64;
-            if (!closing && audio.Read(mic))
+            bool hasMic = !closing && audio.Read(mic);
+            if (hasMic)
             {
                 lastInput = now;
                 if (now >= levelAt)

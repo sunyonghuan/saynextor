@@ -69,7 +69,7 @@ internal sealed class AtomPipe
         {
             Request("plugin.hello", new()
             {
-                ["id"] = "atom", ["role"] = "animation", ["version"] = "0.0.1",
+                ["id"] = AnimationProfile.Id, ["role"] = "animation", ["version"] = typeof(AtomApp).Assembly.GetName().Version!.ToString(3),
                 ["protocolMajor"] = 1, ["protocolMinor"] = 1, ["capabilities"] = new JsonArray("events.initialSnapshot")
             });
             return JsonLines.Read(Console.OpenStandardInput(), Route, CancellationToken.None);

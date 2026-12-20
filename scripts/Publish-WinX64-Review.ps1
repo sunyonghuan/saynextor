@@ -13,7 +13,7 @@ if (!(Test-Path -LiteralPath "$cache/avalonia.desktop/12.2.0" -PathType Containe
 $parent = Join-Path $repo outputs
 [IO.Directory]::CreateDirectory($parent) | Out-Null
 if ([IO.File]::GetAttributes($parent) -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked outputs' }
-$name = 'rpc11-portable-' + (Get-Date -Format yyyyMMdd-HHmmss-fff)
+$name = 'rpc11-portable-' + (Get-Date -Format yyyyMMdd-HHmmss)
 $out = (New-Item -ItemType Directory -Path "$parent/$name").FullName
 Write-Host "Release: $out"
 $config = Join-Path $out NuGet.Config
@@ -22,6 +22,8 @@ $projects = [ordered]@{
     'Netor.Seenextor.App' = 'Host/Netor.Seenextor.App/Netor.Seenextor.App.csproj'
     Moss = 'Providers/Moss/Netor.Seenextor.Providers.Moss.csproj'
     Atom = 'Animations/Atom/Netor.Seenextor.Animations.Atom.csproj'
+    Blink = 'Animations/Blink/Netor.Seenextor.Animations.Blink.csproj'
+    Notes = 'Tools/Notes/Netor.Seenextor.Tools.Notes.csproj'
 }
 $offline = @{
     DOTNET_CLI_TELEMETRY_OPTOUT='1'

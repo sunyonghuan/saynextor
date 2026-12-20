@@ -8,6 +8,7 @@ namespace Netor.Seenextor.Providers.Moss;
 
 internal sealed class Fault(string code, string? field = null) : Exception(code)
 {
+    public string? Field => @field;
     public JsonObject Body() => new()
     {
         ["code"] = Message, ["retryable"] = Message is "network_error" or "busy" or "timeout",
@@ -45,7 +46,7 @@ internal static class Protocol
     {
         JsonObject o = new()
         {
-            ["id"] = "moss", ["version"] = "0.0.1", ["protocolMajor"] = 1,
+            ["id"] = "moss", ["version"] = typeof(Protocol).Assembly.GetName().Version!.ToString(3), ["protocolMajor"] = 1,
             ["protocolMinor"] = 1, ["capabilities"] = new JsonArray(JsonValue.Create("doctor"), JsonValue.Create("voices.list"), JsonValue.Create("voices.preview"))
         };
         if (!describe) o["role"] = "provider";

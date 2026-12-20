@@ -16,7 +16,7 @@ function CheckPath($p) {
     }
 }
 function CheckIdle {
-    foreach ($proc in (Get-Process Seenextor,moss.provider,atom.animation -ErrorAction SilentlyContinue)) {
+    foreach ($proc in (Get-Process Seenextor,moss.provider,atom.animation,blink.animation,notes.tools -ErrorAction SilentlyContinue)) {
         if (!$proc.Path -or $proc.Path.StartsWith($dest+'\',[StringComparison]::OrdinalIgnoreCase)) { throw 'Target busy' }
     }
 }
@@ -39,6 +39,13 @@ $allowed=@(
     'models/kws-model/decoder-epoch-13-avg-2-chunk-16-left-64.onnx'
     'models/kws-model/encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx'
     'models/kws-model/joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx'
+    'plugins/blink/plugin.json'
+    'plugins/blink/win-x64/blink.animation.exe'
+    'plugins/blink/win-x64/av_libglesv2.dll'
+    'plugins/blink/win-x64/libHarfBuzzSharp.dll'
+    'plugins/blink/win-x64/libSkiaSharp.dll'
+    'plugins/notes/plugin.json'
+    'plugins/notes/win-x64/notes.tools.exe'
     'plugins/atom/plugin.json'
     'plugins/atom/win-x64/atom.animation.exe'
     'plugins/moss/plugin.json'

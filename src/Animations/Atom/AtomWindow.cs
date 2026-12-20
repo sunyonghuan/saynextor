@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Threading;
+using Netor.Seenextor.Animations.Core;
 using Avalonia.Media;
 using Avalonia.Media.TextFormatting;
 using static System.Math;
@@ -10,7 +12,10 @@ namespace Netor.Seenextor.Animations.Atom;
 internal sealed class AtomWindow : Window
 {
     private readonly AtomPipe pipe;
-    private readonly ParticleLayer layer = new();
+    private readonly AnimationLayer layer = new();
+    private readonly WindowPosition positionStore = new(AnimationProfile.Id);
+    private readonly DispatcherTimer saveDelay = new() { Interval = TimeSpan.FromMilliseconds(300) };
+    private bool moved;
     private PixelPoint center;
     private PixelVector? grab;
     private double last, started, extension;
@@ -24,7 +29,7 @@ internal sealed class AtomWindow : Window
     internal AtomWindow(AtomPipe pipe)
     {
         this.pipe = pipe;
-        Title = "微元 · Atom";
+        Title = AnimationProfile.Title;
         Width = Height = 28;
         CanResize = ShowInTaskbar = ShowActivated = false;
         Topmost = true;
@@ -33,41 +38,83 @@ internal sealed class AtomWindow : Window
         Background = Brushes.Transparent;
         TransparencyBackgroundFallback = Brushes.Transparent;
         Content = layer;
+        saveDelay.Tick += (_, _) => SavePosition();
         Opened += (_, _) =>
         {
-            if (Screens.Primary is { } screen)
+            if (positionStore.Load() is { } saved && Screens.All.Any(s => s.Bounds.Contains(saved)))
+                center = saved;
+            else if (Screens.Primary is { } screen)
             {
                 var area = screen.WorkingArea;
                 center = new(area.Center.X, area.Y + (int)Round(area.Height * .8));
             }
+            ClampCenter();
+            var radius = (int)Round(14 * RenderScaling);
+            Position = new PixelPoint(center.X - radius, center.Y - radius);
             RequestAnimationFrame(Frame);
         };
-        Closed += (_, _) => { closed = true; line?.Dispose(); };
+        Closed += (_, _) => { closed = true; SavePosition(); line?.Dispose(); };
         PointerPressed += (_, e) =>
         {
             if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
             grab = this.PointToScreen(e.GetPosition(this)) - center;
             layer.Mouse = default;
+            layer.Hover = false;
             e.Pointer.Capture(this);
         };
         PointerMoved += (_, e) =>
         {
             var point = this.PointToScreen(e.GetPosition(this));
-            if (grab is { } offset) center = point - offset;
-            else layer.Mouse = new((point.X - center.X) / RenderScaling, (point.Y - center.Y) / RenderScaling);
+            if (grab is { } offset) MoveCenter(point - offset);
+            else
+            {
+                layer.Hover = true;
+                layer.Mouse = new((point.X - center.X) / RenderScaling, (point.Y - center.Y) / RenderScaling);
+            }
         };
-        PointerReleased += (_, e) => { grab = null; e.Pointer.Capture(null); };
-        PointerCaptureLost += (_, _) => grab = null;
-        PointerExited += (_, _) => layer.Mouse = default;
+        PointerReleased += (_, e) => { grab = null; SavePosition(); e.Pointer.Capture(null); };
+        PointerCaptureLost += (_, _) => { grab = null; SavePosition(); };
+        PointerExited += (_, _) => { layer.Mouse = default; layer.Hover = false; };
         KeyDown += (_, e) =>
         {
             var step = (int)Round(8 * RenderScaling);
-            center += e.Key switch
+            var delta = e.Key switch
             {
                 Key.Left => new PixelVector(-step, 0), Key.Right => new PixelVector(step, 0),
                 Key.Up => new PixelVector(0, -step), Key.Down => new PixelVector(0, step), _ => default
             };
+            MoveCenter(center + delta);
         };
+    }
+
+    private void ClampCenter()
+    {
+        if ((Screens.ScreenFromPoint(center) ?? Screens.Primary) is not { } screen) return;
+        center = Constrain(center, screen.WorkingArea, (int)Round(14 * screen.Scaling));
+    }
+
+    private static PixelPoint Constrain(PixelPoint point, PixelRect area, int margin) =>
+        new(Clamp(point.X, area.X + margin, Max(area.X + margin, area.Right - margin)),
+            Clamp(point.Y, area.Y + margin, Max(area.Y + margin, area.Bottom - margin)));
+
+    private void MoveCenter(PixelPoint next)
+    {
+        if (next == center) return;
+        var before = center;
+        center = next;
+        ClampCenter();
+        if (center == before) return;
+        moved = true;
+        saveDelay.Stop();
+        if (grab == null) saveDelay.Start();
+    }
+
+    private void SavePosition()
+    {
+        saveDelay.Stop();
+        if (!moved) return;
+        moved = false;
+        positionStore.Save(center);
     }
 
     private void Frame(TimeSpan clock)
@@ -80,7 +127,7 @@ internal sealed class AtomWindow : Window
         var t = clock.TotalSeconds;
         var dt = last == 0 ? 0 : Clamp(t - last, 0, .05);
         last = t;
-        if (view.State == "starting" && previous == "idle") started = t + .22;
+        if (view.State == "starting" && previous == "idle") started = t + AnimationProfile.WakeSeconds;
         // A short stopping event may be coalesced away by the pipe reader.
         bool ending = view.State is "idle" or "stopping";
         if (!ending) closing = 0;
@@ -95,13 +142,11 @@ internal sealed class AtomWindow : Window
             "recovering" => 2, _ => 0
         };
         int Px(double dip) => (int)Round(dip * scale);
-        var margin = Px(14);
-        center = new(Clamp(center.X, area.X + margin, Max(area.X + margin, area.Right - margin)),
-                     Clamp(center.Y, area.Y + margin, Max(area.Y + margin, area.Bottom - margin)));
+        center = Constrain(center, area, Px(14));
         int direction = center.X > area.Center.X ? -1 : 1;
         if (extension < .6) side = direction;
         double room = Clamp((side > 0 ? area.Right - center.X : center.X - area.X) / scale - 24, 0, 320);
-        var content = closing > 0 ? caption ?? "" : view.Text;
+        var content = AnimationProfile.FadeCaption && closing > 0 ? caption ?? "" : view.Text;
         if (caption != content || room != layoutRoom)
         {
             int before = line?.TextLines.Count ?? 0;
@@ -129,7 +174,7 @@ internal sealed class AtomWindow : Window
         gain = Ease(gain, phase == 5 ? 1 : 0, 8);
         double w = Min(room, extension);
         layer.Step(t, dt, phase, view.MotionLevel, line, w, side, extra, scroll, gain);
-        int pad = layer.Ripple ? 31 : gain > 0 || w > 0 || phase == 5 ? 18 : 14;
+        int pad = layer.PaddingOverride > 0 ? layer.PaddingOverride : gain > 0 || w > 0 || phase == 5 ? 18 : 14;
         int left = pad + (side < 0 ? (int)Ceiling(w) : 0);
         int top = Max(pad, 18 + (int)Ceiling(extra / 2));
         if (extra == 0) top = pad;

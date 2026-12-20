@@ -1,0 +1,76 @@
+﻿#requires -Version 5.1
+param(
+    [Alias('p','rid','platforms')][string[]]$Platform = @('all'),
+    [Alias('v')][string]$Version,
+    [Alias('j','id','projects')][string[]]$Project = @('all'),
+    [switch]$Aot = $true,
+    [Alias('h','?')][switch]$Help
+)
+. "$PSScriptRoot/build-common.ps1"
+$short = @{ host='app'; main='app'; saynext='app'; a='atom'; b='blink'; m='moss'; n='notes' }
+if ($Help) {
+    Write-Host @"
+用法: publish.cmd [-Platform 平台列表] [-Project 项目列表] [-Version x.y.z] [-Aot] [-Help]
+  -p, -Platform   默认 all: $($platforms -join ',')
+  -j, -Project    默认 all: $($projects.Keys -join ',')
+                  host=app, a=atom, b=blink, m=moss, n=notes
+                  分组: animation, provider, tools
+  -v, -Version    默认 $defaultVersion，范围 0..65534，写入程序集及插件清单
+  -Aot            默认开启 Native AOT，异平台使用 PublishAotCross.Tools
+  -h, -Help       只显示帮助
+  输出: releases/<版本>/<RID>/，单插件仅更新 plugins/<id>/
+  publish.cmd -p win-x64,linux-x64 -j a,b -v 1.2.3
+  publish.cmd -Project moss -Platform win-x64 -Aot
+"@
+    return
+}
+if (!$Version) { $Version = $defaultVersion }
+if ($Version -notmatch '^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$' -or
+    @($Version.Split('.') | Where-Object { [int]$_ -gt 65534 }).Count) { throw 'Expected version x.y.z (0..65534)' }
+$targets = @()
+foreach ($part in ($Platform -split ',')) {
+    $key = $part.Trim().ToLowerInvariant()
+    if ($key -eq 'all') { $targets += $platforms }
+    elseif ($key -in $platforms) { $targets += $key }
+    else { throw "Unknown platform: '$part'. Use -Help." }
+}
+$selected = @()
+foreach ($part in ($Project -split ',')) {
+    $key = $part.Trim().ToLowerInvariant()
+    if ($short.ContainsKey($key)) { $key = $short[$key] }
+    if ($key -eq 'all') { $selected += @($projects.Keys) }
+    elseif ($projects.Contains($key)) { $selected += $key }
+    elseif ($key -in 'animation','provider','tools') {
+        $selected += @($manifests.Keys | Where-Object { $manifests[$_].role -eq $key })
+    } else { throw "Unknown project: '$part'. Use -Help." }
+}
+$targets = @($targets | Select-Object -Unique)
+if (!$targets.Count -or !$selected.Count) { throw 'Nothing selected' }
+if (!$Aot) { throw 'Release packages require Native AOT.' }
+foreach ($rid in $targets) {
+    $outDir = Join-Path $repo "releases/$Version/$rid"
+    $work = Join-Path $repo "outputs/publish-$([guid]::NewGuid().ToString('N'))"
+    $bundle = "$work/package"
+    try {
+        foreach ($id in $projects.Keys) {
+            if ($id -notin $selected) { continue }
+            $raw = Join-Path ([IO.Path]::GetTempPath()) "saynext-$([guid]::NewGuid().ToString('N'))"
+            try {
+                Publish-Component $id $rid $raw Release $Version $true
+                Copy-NativePackage $id $rid $raw $bundle
+            } finally {
+                if (Test-Path -LiteralPath $raw) { Remove-Item -LiteralPath $raw -Recurse -Force }
+            }
+        }
+        if ($selected -contains 'app') {
+            Install-Bundle $bundle $outDir -KeepPlugins:($selected.Count -lt $projects.Count)
+        } else {
+            foreach ($id in ($selected | Select-Object -Unique)) {
+                Install-Bundle "$bundle/plugins/$id" "$outDir/plugins/$id"
+            }
+        }
+        Write-Host "Published: $outDir"
+    } finally {
+        if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
+    }
+}

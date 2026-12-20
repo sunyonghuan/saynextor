@@ -25,3 +25,4 @@ Thumbs.db
 /resources/account.md
 
 !/native/win-x64/SDL2.dll
+/releases/

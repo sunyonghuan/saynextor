@@ -18,6 +18,7 @@ public static class VoiceLog
                 null => "",
                 "invalid_argument" or "auth_failed" or "device_unavailable" or "audio_backend_unavailable" or "network_error" or
                 "timeout" or "cancelled" or "protocol_error" or "internal_error" => " " + code,
+                "shape-InvalidOperationException" or "shape-InvalidCastException" or "shape-NullReferenceException" or "shape-KeyNotFoundException" or "shape-FormatException" => " " + code,
                 _ => " internal_error"
             };
             var root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
