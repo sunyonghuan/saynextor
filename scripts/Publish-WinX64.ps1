@@ -22,6 +22,7 @@ $projects = [ordered]@{
     'Netor.Seenextor.App' = 'Host/Netor.Seenextor.App/Netor.Seenextor.App.csproj'
     Moss = 'Providers/Moss/Netor.Seenextor.Providers.Moss.csproj'
     Atom = 'Animations/Atom/Netor.Seenextor.Animations.Atom.csproj'
+    Notes = 'Tools/Notes/Netor.Seenextor.Tools.Notes.csproj'
 }
 $offline = @{
     DOTNET_CLI_TELEMETRY_OPTOUT='1'
@@ -50,5 +51,10 @@ $exe = "$out/Netor.Seenextor.App/Seenextor.exe"
 if ([Diagnostics.FileVersionInfo]::GetVersionInfo($exe).FileVersion -ne '0.0.1.1') { throw 'Wrong host version' }
 if ((Get-FileHash -LiteralPath "$repo/src/Providers/Moss/plugin.json").Hash -ne
     (Get-FileHash -LiteralPath "$out/Moss/plugin.json").Hash) { throw 'Moss manifest mismatch' }
+if ((Get-FileHash -LiteralPath "$repo/src/Tools/Notes/plugin.json").Hash -ne
+    (Get-FileHash -LiteralPath "$out/Notes/plugin.json").Hash) { throw 'Notes manifest mismatch' }
+foreach ($toolExe in "$out/Notes/notes.tools.exe") {
+    if (!(Test-Path -LiteralPath $toolExe)) { throw "Missing tools binary: $toolExe" }
+}
 (Get-FileHash -LiteralPath $exe).Hash | Set-Content -LiteralPath "$out/portable-host.sha256" -Encoding ASCII
 & $pack.FullName -ReleaseName $name

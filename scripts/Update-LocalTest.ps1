@@ -43,6 +43,7 @@ $allowed=@(
     'plugins/atom/win-x64/atom.animation.exe'
     'plugins/moss/plugin.json'
     'plugins/moss/win-x64/moss.provider.exe'
+    'plugins/moss/win-x64/SDL2.dll'
     'plugins/atom/win-x64/av_libglesv2.dll'
     'plugins/atom/win-x64/libHarfBuzzSharp.dll'
     'plugins/atom/win-x64/libSkiaSharp.dll'

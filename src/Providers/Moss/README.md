@@ -46,9 +46,15 @@ Windows x64，在 `src/Providers/Moss` 执行 `dotnet build -c Release -p:Publis
 
 ### 试听交付边界
 
-[官方音色列表文档](https://platform.moss.cn/docs/reference/voices-list)的 API 返回示例没有样音字段。页面播放器公开配对的曼波有口音版 `c6c0a40a-ea82-4468-9a21-333d3c4a76f6` 与 [WAV](https://studio-static.mosi.cn/platform/audio/01_voice_mambo_accent.wav) 是当前唯一映射。`Voices.cs` 仅在目录实际命中该 ID 时附加内部标记 `preview: provider.voices.preview`，不推测其他地址。
+试听不再使用固定样音，也不经过 RPC 等待播放结束。宿主启动独立进程：
 
-`Preview.cs` 仅按显式请求取固定资源，不接收 URL、配置或凭据，不跟随跳转。只解析 24 kHz 单声道 PCM16 WAV（最多 10 秒），SDL2 仅开输出。链接、格式或设备异常直接报错，不回退到合成、麦克风或 Live 会话。本轮仅静态核对，未验证真实账户目录、设备播放和跨进程取消时序。
+```
+moss.provider.exe preview-once --allow-billing --config-stdin --json
+```
+
+标准输入一行 JSON，仅含 `apiKey` 与 `voiceId`。进程用该音色合成一段固定示例文本（`POST https://api.mosi.cn/v1/audio/speech`，模型 `moss-tts-1.5-flash`，`response_format=pcm`），通过 SDL2 以与实时会话相同的默认输出采样率播放后退出。退出码：`0` 成功，`2` 输入无效，`3` 合成失败，`4` 音频异常，`5` 播放异常。
+
+每次试听产生一次 TTS 计费调用。播放可能超过普通 RPC 期限，因此不设固定超时；宿主在用户停止、离页或关闭窗口时终止进程。同一时刻只允许一个试听进程。
 
 ## RPC 1.1 反馈事件
 

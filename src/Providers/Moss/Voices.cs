@@ -46,7 +46,6 @@ internal sealed partial class Program
                 if (filter != null && !name.Contains(filter, StringComparison.OrdinalIgnoreCase) &&
                     !id.Contains(filter, StringComparison.OrdinalIgnoreCase)) continue;
                 var entry = new JsonObject { ["id"] = id, ["name"] = name, ["locale"] = "und", ["style"] = "unknown" };
-                if (id == SampleId) entry["preview"] = "provider.voices.preview";
                 items.Add((JsonNode)entry);
             }
             string? next = null;

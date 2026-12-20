@@ -16,28 +16,36 @@ internal sealed partial class MainWindow
     private Action? _rememberForm;
     private readonly Dictionary<string,string> _commonDraft = new();
 
-    private static async Task<string> PlaySample(Plugin provider, string id, CancellationToken token)
+    private static async Task<string> PlaySample(Plugin provider, string id, CancellationToken token,
+        Func<JsonObject?>? configReader = null)
     {
+        // The provider plays in its own short-lived process: the RPC deadline can no
+        // longer cut playback short, and the settings page stays responsive.
+        var start = new System.Diagnostics.ProcessStartInfo(provider.EntryPath)
+        {
+            UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        start.ArgumentList.Add("preview-once");
+        start.ArgumentList.Add("--allow-billing");
+        start.ArgumentList.Add("--config-stdin");
+        start.ArgumentList.Add("--json");
+        using var process = System.Diagnostics.Process.Start(start);
+        if (process == null) return "试听失败。";
         try
         {
-            await using var peer = await Task.Run(() => PluginPeer.OpenAsync(provider, token: token), token);
-            string request = Guid.NewGuid().ToString("N");
-            var result = await peer.CallAsync("provider.voices.preview", new() { ["voiceId"] = id, ["requestId"] = request },
-                timeout: 20000, token: token);
-            if (result["requestId"]?.GetValue<string>() != request || result["completed"]?.GetValue<bool>() != true)
-                throw new InvalidDataException();
-            return "试听结束。";
+            var config = configReader?.Invoke();
+            if (config == null) { try { process.Kill(); } catch { } return "试听失败：未找到已保存的配置。"; }
+            // The CLI accepts only apiKey and voiceId; never forward the whole settings blob.
+            var safe = new JsonObject { ["apiKey"] = config["apiKey"]?.GetValue<string>(), ["voiceId"] = id };
+            await process.StandardInput.WriteLineAsync(safe.ToJsonString());
+            process.StandardInput.Close();
+            await process.StandardOutput.ReadToEndAsync(token);
+            await process.StandardError.ReadToEndAsync(token);
+            await process.WaitForExitAsync(token);
+            return process.ExitCode == 0 ? "" : "试听失败，请检查网络、密钥或音色。";
         }
-        catch (Exception error)
-        {
-            return error switch
-            {
-                RpcFault { Message: "device_unavailable" } => "无法打开输出设备，请检查声卡和 SDL2。",
-                RpcFault { Message: "unsupported_capability" } => "该音色没有可用样音。",
-                RpcFault { Message: "timeout" } or TimeoutException or OperationCanceledException => "试听超时。",
-                _ => "试听失败，请检查网络、样音格式和输出设备。"
-            };
-        }
+        catch (OperationCanceledException) { try { process.Kill(); } catch { } return "试听已停止。"; }
     }
 
     // A fresh install can display the bundled schema without activating or saving a provider.
@@ -69,11 +77,7 @@ internal sealed partial class MainWindow
         fieldPanel.IsVisible = false;
         CancellationTokenSource? pending = null;
         CancellationTokenSource? playing = null;
-        var cancel = IconAction(Stop, "取消刷新");
-        cancel.IsVisible = false;
-        cancel.Click += (_, _) => pending?.Cancel();
         form.DetachedFromVisualTree += (_, _) => pending?.Cancel();
-        var status = Copy("切换供应商后，表单随之更新。请只使用真实配置。", 12, Muted);
         bool busy = false;
         bool Current() => !_closing && generation == _generation && FormProvider == selected;
         var load = IconAction("M3 6 H10 L12 8 H21 V20 H3 Z M12 10 V17 M9 14 L12 17 L15 14", "重试读取配置");
@@ -88,7 +92,9 @@ internal sealed partial class MainWindow
             try
             {
                 playing?.Cancel();
-                fieldPanel.IsEnabled = form.IsEnabled = load.IsEnabled = false;
+                // Only the action buttons yield while a request runs. Disabling the whole
+                // form would restyle every control and re-mask the key: that is the flash.
+                load.IsEnabled = false;
                 await action();
                 if (Current()) StartupCrash.Stage = "provider-ready";
             }
@@ -101,14 +107,14 @@ internal sealed partial class MainWindow
                 // Never include plugin messages, field names or values.
                 StartupCrash.Stage = $"{StartupCrash.Stage}-failed-{error.HResult:X8}";
                 load.IsVisible = !fieldPanel.IsVisible;
-                status.Text = "读取或校验失败，请检查插件版本和字段内容后重试。";
+                Toast("读取或校验失败，请检查插件版本和字段内容后重试", ToastKind.Error);
             }
             finally
             {
                 busy = false;
                 _operations.Remove(done.Task);
                 done.TrySetResult();
-                if (Current()) fieldPanel.IsEnabled = form.IsEnabled = load.IsEnabled = true;
+                if (Current()) load.IsEnabled = true;
             }
         }
         async Task Describe() => await Track("provider-open", async () =>
@@ -204,11 +210,10 @@ internal sealed partial class MainWindow
                     Populate(new(), value);
                     const string playIcon = "M6 4 L20 12 L6 20 Z";
                     var catalog = new VoiceDirectory();
-                    var search = new TextBox { PlaceholderText = "按名称或 ID 搜索已加载音色" };
+                    var search = new TextBox { PlaceholderText = "输入名称或 ID 搜索音色" };
                     CompactField(search);
-                    AutomationProperties.SetName(search, "搜索已加载音色");
-                    var summary = Copy("请先刷新音色目录。", 12, Muted);
-                    void Filter()
+                    AutomationProperties.SetName(search, "音色搜索");
+                    int Filter()
                     {
                         var selectedId = SelectedId();
                         var matches = catalog.Search(search.Text).ToDictionary(v => v.Id, v => v.Name);
@@ -219,7 +224,7 @@ internal sealed partial class MainWindow
                             if (old != null) matches.Add(old.Id, old.Name + "（当前选择）");
                         }
                         Populate(matches, selectedId);
-                        summary.Text = $"匹配 {count} / 已加载 {catalog.Count}" + (catalog.Cursor == null ? "" : " · 可加载下一页");
+                        return count;
                     }
                     search.TextChanged += (_, _) => Filter();
                     var hint = Copy("", 12, Muted);
@@ -229,23 +234,26 @@ internal sealed partial class MainWindow
                     {
                         bool active = playing != null;
                         string action = active ? "停止试听" : "试听音色";
-                        play.Content = Glyph(active ? Stop : playIcon);
+                        // While a preview runs the button itself shows a moving equalizer.
+                        play.Content = active ? new Equalizer(() => !_still && IsActive && WindowState != WindowState.Minimized) : Glyph(playIcon);
                         AutomationProperties.SetName(play, action);
                         ToolTip.SetTip(play, action);
-                        play.IsEnabled = active || supportsPreview && catalog.HasSample(SelectedId());
-                        hint.Text = active ? "正在加载或播放样音…" : !supportsPreview ? "该供应商不支持试听。" :
-                            SelectedId().Length == 0 ? "请刷新目录并选择具体音色。" :
-                            play.IsEnabled ? "点击试听将联网读取公开样音。" : "目录未确认该音色有样音。";
+                        bool concrete = SelectedId().Length != 0;
+                        play.IsEnabled = active || supportsPreview && concrete;
+                        hint.Text = !active && !supportsPreview ? "该供应商不支持试听。" :
+                            !active && !concrete ? "请刷新目录并选择具体音色。" : "";
                     }
                     async void ToggleSample()
                     {
                         if (playing != null) { playing.Cancel(); return; }
-                        if (!Current() || _snapshot.State != "idle" || !supportsPreview || !catalog.HasSample(SelectedId())) return;
+                        if (!Current() || _snapshot.State != "idle" || !supportsPreview || SelectedId().Length == 0) return;
                         if (!Idle || _previewTask is { IsCompleted: false }) { hint.Text = "上次试听正在停止，请稍后重试。"; return; }
                         using var stop = CancellationTokenSource.CreateLinkedTokenSource(_window.Token);
                         playing = stop;
                         RenderSample();
-                        var task = PlaySample(selected, SelectedId(), stop.Token);
+                        var task = PlaySample(selected, SelectedId(), stop.Token,
+                            () => Prefs.Voice.TryGetValue(selected.Id, out var saved) && !string.IsNullOrWhiteSpace(saved?.ApiKey)
+                                ? new JsonObject { ["apiKey"] = saved!.ApiKey } : null);
                         _previewTask = task;
                         _operations.Add(task);
                         var outcome = await task;
@@ -253,74 +261,149 @@ internal sealed partial class MainWindow
                         playing = null;
                         if (!Current()) return;
                         RenderSample();
-                        if (!stop.IsCancellationRequested) hint.Text = outcome;
+                        if (!stop.IsCancellationRequested && outcome.Length > 0) Toast(outcome, ToastKind.Error, "重试", () => { if (playing == null) ToggleSample(); });
                     }
                     box.DetachedFromVisualTree += (_, _) => playing?.Cancel();
                     box.SelectionChanged += (_, _) => { playing?.Cancel(); RenderSample(); };
                     RenderSample();
-                    Button more = null!;
+                    Button more = null!, refresh = null!, find = null!;
                     JsonObject? previous = null;
-                    async void Load(bool append) => await Track("provider-voices", async () =>
+                    bool? loadingAppend = null;
+                    void ReportSearchResult(int matched, bool afterLoad, bool append)
                     {
-                        if (pending != null || !Current()) return;
-                        var config = ReadConfig();
-                        if (required.Any(k => k != key && string.IsNullOrWhiteSpace(config[k]?.GetValue<string>())))
+                        bool hasQuery = !string.IsNullOrWhiteSpace(search.Text);
+                        bool hasMore = catalog.Cursor != null;
+                        if (catalog.Count == 0)
                         {
-                            status.Text = "请先填写密钥等必填项。";
+                            Toast(afterLoad ? "音色目录为空，未获取到可用音色" : "尚未加载音色目录，请先点击下载", ToastKind.Info);
                             return;
                         }
-                        config.Remove(key);
-                        if (append && (catalog.Cursor == null || !JsonNode.DeepEquals(config, previous)))
+                        if (!hasQuery)
                         {
-                            status.Text = "配置已变更，请刷新音色目录。";
+                            if (afterLoad)
+                                Toast(append ? $"已加载下一页，共 {catalog.Count} 个音色" : $"已加载 {catalog.Count} 个音色", ToastKind.Success);
+                            else
+                                Toast($"当前共 {catalog.Count} 个音色" + (hasMore ? "，可点击下一页继续加载" : ""), ToastKind.Info);
                             return;
                         }
-                        using var stop = CancellationTokenSource.CreateLinkedTokenSource(_window.Token);
-                        pending = stop;
-                        cancel.IsVisible = true;
-                        status.Text = "正在联网加载音色…";
-                        try
+                        if (matched > 0)
+                            Toast($"搜索到 {matched} 个音色（已加载 {catalog.Count} 个）", ToastKind.Success);
+                        else if (hasMore)
+                            Toast("当前已加载目录未搜索到匹配音色，可点击下一页继续搜索", ToastKind.Info);
+                        else
+                            Toast("未搜索到匹配的音色，已加载全部目录", ToastKind.Info);
+                    }
+                    async void Load(bool append)
+                    {
+                        if (pending != null)
                         {
-                            var target = append ? catalog : new VoiceDirectory();
-                            await FetchVoicePage(selected, config, target, stop.Token);
-                            stop.Token.ThrowIfCancellationRequested();
-                            if (!Current()) return;
-                            catalog = target;
-                            foreach (var entry in catalog.Search(null))
-                                if (entry.Id != entry.Name && !string.IsNullOrWhiteSpace(entry.Name))
-                                    _voiceNames[(selected.Id, entry.Id)] = entry.Name;
-                            previous = config;
-                            Filter();
-                            RenderSample();
-                            more.IsEnabled = catalog.Cursor != null;
-                            status.Text = catalog.Count == 0 ? "目录为空，已保留当前选择。" :
-                                catalog.Cursor == null ? "音色已全部加载。" : "可继续加载下一页。";
+                            if (loadingAppend == append) pending.Cancel();
+                            return;
                         }
-                        catch (Exception error)
+                        await Track("provider-voices", async () =>
                         {
-                            if (Current()) status.Text = stop.IsCancellationRequested ? "刷新已取消，选择未变。" : error switch
+                            if (pending != null || !Current()) return;
+                            var config = ReadConfig();
+                            if (required.Any(k => k != key && string.IsNullOrWhiteSpace(config[k]?.GetValue<string>())))
                             {
-                                RpcFault { Message: "busy" } => "音色服务繁忙，请稍后重试。",
-                                RpcFault { Message: "auth_failed" } => "音色鉴权失败，请检查密钥和权限后重试。",
-                                RpcFault { Message: "timeout" } or TimeoutException or OperationCanceledException => "加载音色超时，请重试。",
-                                _ => "音色加载失败，选择未变。请检查配置和网络后重试。"
-                            };
+                                Toast("请先填写密钥等必填项", ToastKind.Error);
+                                return;
+                            }
+                            config.Remove(key);
+                            if (append && (catalog.Cursor == null || !JsonNode.DeepEquals(config, previous)))
+                            {
+                                Toast("配置已变更，请重新加载音色目录", ToastKind.Error);
+                                return;
+                            }
+                            using var stop = CancellationTokenSource.CreateLinkedTokenSource(_window.Token);
+                            pending = stop;
+                            loadingAppend = append;
+                            RenderLoading(true, append);
+                            try
+                            {
+                                var target = append ? catalog : new VoiceDirectory();
+                                await FetchVoicePage(selected, config, target, stop.Token);
+                                stop.Token.ThrowIfCancellationRequested();
+                                if (!Current()) return;
+                                catalog = target;
+                                foreach (var entry in catalog.Search(null))
+                                    if (entry.Id != entry.Name && !string.IsNullOrWhiteSpace(entry.Name))
+                                        _voiceNames[(selected.Id, entry.Id)] = entry.Name;
+                                previous = config;
+                                int matched = Filter();
+                                RenderSample();
+                                ReportSearchResult(matched, afterLoad: true, append);
+                            }
+                            catch (Exception error)
+                            {
+                                if (Current())
+                                {
+                                    if (stop.IsCancellationRequested) Toast(append ? "已停止搜索下一页，选择未变" : "已停止加载音色目录，选择未变", ToastKind.Info);
+                                    else Toast(error switch
+                                    {
+                                        RpcFault { Message: "busy" } => "音色服务繁忙，请稍后重试",
+                                        RpcFault { Message: "auth_failed" } => "音色鉴权失败，请检查密钥和权限",
+                                        RpcFault { Message: "timeout" } or TimeoutException or OperationCanceledException => append ? "搜索下一页超时" : "加载音色目录超时",
+                                        _ => append ? "搜索下一页失败，请检查网络或配置" : "音色目录加载失败，选择未变"
+                                    }, ToastKind.Error, "重试", () => Load(append));
+                                }
+                            }
+                            finally
+                            {
+                                pending = null;
+                                loadingAppend = null;
+                                if (Current()) RenderLoading(false, append);
+                            }
+                        });
+                    }
+                    // Search sits directly under the selector: type to filter, then pick a voice.
+                    search.PlaceholderText = "输入名称或 ID 搜索音色";
+                    search.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
+                    void RunSearch()
+                    {
+                        if (pending != null) { pending.Cancel(); return; }
+                        if (catalog.Count == 0)
+                        {
+                            if (previous == null) Load(false);
+                            else ReportSearchResult(0, afterLoad: false, append: false);
+                            return;
                         }
-                        finally { pending = null; if (Current()) cancel.IsVisible = false; }
-                    });
+                        int matched = Filter();
+                        ReportSearchResult(matched, afterLoad: false, append: false);
+                    }
+                    search.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) { e.Handled = true; RunSearch(); } };
                     box.DropDownOpened += (_, _) =>
                     {
                         var config = ReadConfig();
                         config.Remove(key);
                         if (previous == null || !JsonNode.DeepEquals(config, previous)) Load(false);
                     };
-                    more = IconAction("M5 9 H19 M5 15 H19 M9 19 L12 22 L15 19", "加载下一页音色", () => Load(true));
+                    const string download = "M12 3 V15 M6 10 L12 16 L18 10 M4 20 H20";
+                    const string nextPage = "M6 6 L12 12 L6 18 M13 6 L19 12 L13 18";
+                    void SetActionTip(Button target, string label)
+                    {
+                        AutomationProperties.SetName(target, label);
+                        ToolTip.SetTip(target, label);
+                    }
+                    void RenderLoading(bool active, bool append)
+                    {
+                        // The button that started the load shows a spinner and acts as stop when clicked again.
+                        Func<bool> moving = () => !_still && IsActive && WindowState != WindowState.Minimized;
+                        more.Content = active && append ? new Spinner(moving) : Glyph(nextPage);
+                        refresh.Content = active && !append ? new Spinner(moving) : Glyph(download);
+                        SetActionTip(more, active && append ? "停止搜索下一页" : "搜索下一页音色");
+                        SetActionTip(refresh, active && !append ? "停止加载音色目录" : "加载音色目录");
+                        more.IsEnabled = active ? append : catalog.Cursor != null;
+                        refresh.IsEnabled = !active || !append;
+                    }
+                    more = IconAction(nextPage, "搜索下一页音色", () => Load(true));
                     more.IsEnabled = false;
-                    var refresh = IconAction("M20 11 A8 8 0 1 0 18 17 M20 4 V11 H13", "刷新音色首页", () => Load(false));
-                    var find = IconAction("M17 10 A7 7 0 1 1 3 10 A7 7 0 1 1 17 10 M15 15 L22 22", "搜索音色", Filter);
-                    play.HorizontalAlignment = refresh.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right;
-                    rows.Add(Stack(FieldRow("会话音色", Columns("*,36,36", box, play, refresh)), hint));
-                    extrasPanel.Add(Stack(FieldRow("搜索音色", Columns("*,36,36", search, find, more)), summary));
+                    find = IconAction("M17 10 A7 7 0 1 1 3 10 A7 7 0 1 1 17 10 M15 15 L22 22", "搜索音色", RunSearch);
+                    refresh = IconAction(download, "加载音色目录", () => Load(false));
+                    play.HorizontalAlignment = refresh.HorizontalAlignment = find.HorizontalAlignment = more.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right;
+                    var voiceRow = Columns("*,36,36", box, play, refresh);
+                    var searchRow = Columns("*,36,36", search, find, more);
+                    rows.Add(Stack(FieldRow("会话音色", voiceRow), FieldRow("音色搜索", searchRow)));
                     continue;
                 }
                 if (!secret && spec["enum"] is JsonArray options)
@@ -405,37 +488,45 @@ internal sealed partial class MainWindow
                 var config = ReadConfig();
                 if (required.Any(key => string.IsNullOrWhiteSpace(config[key]?.GetValue<string>())))
                 {
-                    status.Text = "请填写必填项。";
+                    Toast("请填写必填项", ToastKind.Error);
                     return;
                 }
-                await using var validator = await Task.Run(() => PluginPeer.OpenAsync(selected, token: _window.Token));
-                if (!Current()) return;
-                var result = await validator.CallAsync("provider.configure", new() { ["config"] = config.DeepClone() }, token: _window.Token);
-                if (!Current()) return;
-                if (result["valid"]?.GetValue<bool>() != true) throw new InvalidDataException();
-                string? Public(string key) => secrets.Contains(key) ? null : config[key]?.GetValue<string>();
-                StartupCrash.Stage = "provider-save";
-                var id = Public("voiceId");
-                var extras = saved?.Fields == null ? new Dictionary<string,string>() : new(saved.Fields);
-                foreach (var k in values.Keys)
-                    if (k is not ("model" or "voiceId" or "welcomeText" or "instructions" or "apiKey") && Public(k) is string v)
-                        extras[k] = v;
-                Prefs.Common = new(values.ContainsKey("welcomeText") ? Public("welcomeText") ?? "" : Prefs.Common?.WelcomeText,
-                    values.ContainsKey("instructions") ? Public("instructions") ?? "" : Prefs.Common?.Instructions);
-                foreach (var key in values.Keys) _commonDraft.Remove(key);
-                foreach (var k in initial.Keys) initial[k] = values[k]();
-                Prefs.Voice[selected.Id] = new VoiceOptions(version, Public("model"), saved?.WelcomeText, saved?.Instructions, id,
-                    persistKey ? config["apiKey"]?.GetValue<string>() : null)
+                apply.Content = new Spinner(() => !_still && IsActive && WindowState != WindowState.Minimized, stroke: Brush.Parse("#19152B"));
+                try
                 {
-                    Extra = saved?.Extra, Fields = extras,
-                    VoiceName = id == null ? null : _voiceNames.GetValueOrDefault((selected.Id, id)) ??
-                        (saved?.VoiceId == id ? saved.VoiceName : null)
-                };
-                Prefs.ProviderId = selected.Id;
-                _validated = selected;
-                _config = config;
-                Save();
-                status.Text = persistKey ? "已通过本地校验。开启语音可能计费。" : "已通过本地校验。";
+                    await using var validator = await Task.Run(() => PluginPeer.OpenAsync(selected, token: _window.Token));
+                    if (!Current()) return;
+                    var result = await validator.CallAsync("provider.configure", new() { ["config"] = config.DeepClone() }, token: _window.Token);
+                    if (!Current()) return;
+                    if (result["valid"]?.GetValue<bool>() != true) throw new InvalidDataException();
+                    string? Public(string key) => secrets.Contains(key) ? null : config[key]?.GetValue<string>();
+                    StartupCrash.Stage = "provider-save";
+                    var id = Public("voiceId");
+                    var extras = saved?.Fields == null ? new Dictionary<string,string>() : new(saved.Fields);
+                    foreach (var k in values.Keys)
+                        if (k is not ("model" or "voiceId" or "welcomeText" or "instructions" or "apiKey") && Public(k) is string v)
+                            extras[k] = v;
+                    Prefs.Common = new(values.ContainsKey("welcomeText") ? Public("welcomeText") ?? "" : Prefs.Common?.WelcomeText,
+                        values.ContainsKey("instructions") ? Public("instructions") ?? "" : Prefs.Common?.Instructions);
+                    foreach (var key in values.Keys) _commonDraft.Remove(key);
+                    foreach (var k in initial.Keys) initial[k] = values[k]();
+                    Prefs.Voice[selected.Id] = new VoiceOptions(version, Public("model"), saved?.WelcomeText, saved?.Instructions, id,
+                        persistKey ? config["apiKey"]?.GetValue<string>() : null)
+                    {
+                        Extra = saved?.Extra, Fields = extras,
+                        VoiceName = id == null ? null : _voiceNames.GetValueOrDefault((selected.Id, id)) ??
+                            (saved?.VoiceId == id ? saved.VoiceName : null)
+                    };
+                    Prefs.ProviderId = selected.Id;
+                    _validated = selected;
+                    _config = config;
+                    Save();
+                    Toast("已保存并通过本地校验", ToastKind.Success);
+                }
+                finally
+                {
+                    if (Current()) apply.Content = Glyph(check, stroke: Brush.Parse("#19152B"));
+                }
             });
             StartupCrash.Stage = "provider-mount";
             var probe = IconAction("M4 13h4l3-9 4 16 2-7h4", "未提供连接测试，仅支持本地校验");
@@ -472,20 +563,17 @@ internal sealed partial class MainWindow
                     Content = Card(sharedFields), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch
                 });
             }
-            status.Text = "字段和密钥仅在本机配置中读取；刷新音色不会启动通话。";
         });
         load.Click += async (_, _) => await Describe();
         load.IsVisible = false;
         if (selected != null)
         {
-            status.Text = "正在读取本地配置字段…";
             form.Loaded += async (_, _) => { if (!fieldPanel.IsVisible) await Describe(); };
         }
-        if (selected == null) status.Text = "选择供应商后自动读取本地配置字段。";
         load.Margin = new Avalonia.Thickness(8, 0, 0, 0);
         var inputs = Stack(Columns("98,*,Auto", Copy("供应商"), choice, load), fieldPanel);
         inputs.Margin = new Avalonia.Thickness(0, 8);
-        return Stack(status, Heading("语音服务"), Card(inputs), cancel, form);
+        return Stack(Heading("语音服务"), Card(inputs), form);
     }
 
     private static Control FieldRow(string label, Control field, Control? action = null)

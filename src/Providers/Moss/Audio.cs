@@ -18,6 +18,8 @@ internal sealed partial class Audio : IDisposable
     }
 
     private const string Lib = "SDL2";
+    [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8), UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    private static partial string? SDL_GetError();
     [LibraryImport(Lib), UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     private static partial int SDL_InitSubSystem(uint flags);
     [LibraryImport(Lib), UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
@@ -43,7 +45,15 @@ internal sealed partial class Audio : IDisposable
     private bool initialized;
     public uint Remaining => SDL_GetQueuedAudioSize(output);
     public void Clear() => SDL_ClearQueuedAudio(output);
-    private static Fault Failure() => new("device_unavailable");
+    private static Fault Failure()
+    {
+        // SDL_GetError text may name devices or drivers; never forward it. Distinguish a
+        // missing or unloadable audio backend from a device that could not be opened.
+        var reason = SDL_GetError();
+        var missing = string.IsNullOrEmpty(reason) || reason.Contains("SDL_Init", StringComparison.OrdinalIgnoreCase) ||
+            reason.Contains("not initialized", StringComparison.OrdinalIgnoreCase);
+        return new Fault(missing ? "audio_backend_unavailable" : "device_unavailable");
+    }
 
     private static uint Open(int rate, int capture)
     {

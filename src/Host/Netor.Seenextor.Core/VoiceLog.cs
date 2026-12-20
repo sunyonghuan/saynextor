@@ -16,7 +16,7 @@ public static class VoiceLog
             var safe = code switch
             {
                 null => "",
-                "invalid_argument" or "auth_failed" or "device_unavailable" or "network_error" or
+                "invalid_argument" or "auth_failed" or "device_unavailable" or "audio_backend_unavailable" or "network_error" or
                 "timeout" or "cancelled" or "protocol_error" or "internal_error" => " " + code,
                 _ => " internal_error"
             };

@@ -4,9 +4,6 @@ namespace Netor.Seenextor.Providers.Moss;
 
 internal sealed partial class Program
 {
-    // Paired voiceId / previewAudioUrl in the public player on https://platform.moss.cn/docs/reference/voices-list
-    private const string SampleId = "c6c0a40a-ea82-4468-9a21-333d3c4a76f6";
-    private const string SampleUrl = "https://studio-static.mosi.cn/platform/audio/01_voice_mambo_accent.wav";
     private Task preview = Task.CompletedTask;
 
     private void CancelPreview()
@@ -15,57 +12,44 @@ internal sealed partial class Program
             if (r.Name == "provider.voices.preview" && !r.Done.Task.IsCompleted) r.Cancel();
     }
 
-    private static async Task Preview(Request r, string requestId)
+    // Standalone process: the host starts it and returns immediately, so playback is
+    // never cut short by an RPC deadline and never blocks the settings UI.
+    public static async Task<int> PreviewOnce()
     {
-        var token = r.Deadline.Token;
+        JsonObject config;
         try
         {
-            // Directory authorization is per request. This GET carries no config or headers.
-            byte[] wav = await DirectoryClient.GetByteArrayAsync(SampleUrl, token);
-            byte[] pcm = SamplePcm(wav);
-            token.ThrowIfCancellationRequested();
-            using (var audio = new Audio())
-            {
-                audio.Start(playbackOnly: true, outputRate: 24000);
-                token.ThrowIfCancellationRequested();
-                audio.Play(pcm);
-                while (audio.Remaining != 0) await Task.Delay(20, token);
-                await Task.Delay(45, token);
-            }
-            token.ThrowIfCancellationRequested();
-            r.Reply(new() { ["requestId"] = requestId, ["completed"] = true });
+            config = await Task.Run(() => Lines(true).First()).WaitAsync(TimeSpan.FromSeconds(5));
+            if (config["apiKey"]?.GetValue<string>() is not { Length: > 0 } ||
+                config["voiceId"]?.GetValue<string>() is not { Length: > 0 } ||
+                config.Count != 2) return 2;
         }
-        catch (OperationCanceledException) { r.Reply(error: r.Expired); }
-        catch (Fault error) { r.Reply(error: error); }
-        catch (HttpRequestException) { r.Reply(error: new Fault("network_error")); }
-        catch { r.Reply(error: new Fault("protocol_error")); }
-    }
-
-    private static byte[] SamplePcm(ReadOnlySpan<byte> wav)
-    {
-        if (wav.Length < 44 || !wav.StartsWith("RIFF"u8) || !wav[8..].StartsWith("WAVE"u8) ||
-            BinaryPrimitives.ReadInt32LittleEndian(wav[4..]) != wav.Length - 8)
-            throw new InvalidDataException();
-        bool format = false;
-        for (int offset = 12; offset <= wav.Length - 8;)
+        catch { return 2; }
+        try
         {
-            var tag = wav.Slice(offset, 4);
-            int length = BinaryPrimitives.ReadInt32LittleEndian(wav[(offset + 4)..]);
-            offset += 8;
-            if (length < 0 || length > wav.Length - offset) throw new InvalidDataException();
-            var chunk = wav.Slice(offset, length);
-            if (tag.SequenceEqual("fmt "u8))
-            {
-                // Only accept the documented asset's mono PCM16LE, 24 kHz.
-                format = length >= 16 && BinaryPrimitives.ReadInt32LittleEndian(chunk) == 0x00010001 &&
-                    BinaryPrimitives.ReadInt32LittleEndian(chunk[4..]) == 24000 &&
-                    BinaryPrimitives.ReadInt32LittleEndian(chunk[8..]) == 48000 &&
-                    BinaryPrimitives.ReadInt32LittleEndian(chunk[12..]) == 0x00100002;
-            }
-            if (tag.SequenceEqual("data"u8) && format && length is > 0 and <= 480000 && length % 2 == 0)
-                return chunk.ToArray();
-            offset += length + (length & 1);
+            using var content = new System.Net.Http.StringContent(
+                new JsonObject
+                {
+                    ["model"] = "moss-tts-1.5-flash",
+                    ["input"] = "你好，我是你的语音助手，很高兴为你朗读这一小段示例。",
+                    ["voice_id"] = config["voiceId"]!.GetValue<string>(),
+                    ["response_format"] = "pcm"
+                }.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
+            using var post = new HttpRequestMessage(HttpMethod.Post, "https://api.mosi.cn/v1/audio/speech") { Content = content };
+            post.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", config["apiKey"]!.GetValue<string>());
+            using var response = await DirectoryClient.SendAsync(post);
+            if (!response.IsSuccessStatusCode) return 3;
+            byte[] pcm = await response.Content.ReadAsByteArrayAsync();
+            if (pcm.Length == 0 || pcm.Length % 2 != 0) return 4;
+            // Same output path as a live session: the device opens at the default 48 kHz.
+            // Forcing 24 kHz here doubled the playback duration and dropped the pitch.
+            using var audio = new Audio();
+            audio.Start(playbackOnly: true);
+            audio.Play(pcm);
+            while (audio.Remaining != 0) await Task.Delay(20);
+            await Task.Delay(45);
+            return 0;
         }
-        throw new InvalidDataException();
+        catch { return 5; }
     }
 }

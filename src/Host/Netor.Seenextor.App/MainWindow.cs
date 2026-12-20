@@ -1,4 +1,4 @@
-using Netor.Seenextor.Core;
+﻿using Netor.Seenextor.Core;
 using Netor.Seenextor.PluginRuntime;
 using Avalonia;
 using Avalonia.VisualTree;
@@ -29,13 +29,18 @@ internal sealed partial class MainWindow : Window
         AnimationPolicy(0x1042, 0, out int enabled, 0) != 0 && enabled == 0;
     private readonly PluginCatalog _catalog;
 
+    private void Toast(string text, ToastKind kind = ToastKind.Info, string? retryLabel = null, Action? retry = null) =>
+        toastHostField?.Show(text, kind, retryLabel, retry);
+
     private void Save()
     {
         _settings.Save();
-        _notice.Text = _settings.Warning ?? "偏好已保存";
+        if (_settings.Warning is { } warning) _notice.Text = warning;
+        else { _notice.Text = ""; Toast("已保存", ToastKind.Success); }
     }
 
     private readonly Grid _surface = new();
+    private ToastHost? toastHostField;
     private static readonly RadialGradientBrush Halo = new()
     {
         Center = new RelativePoint(.72, .21, RelativeUnit.Relative),
@@ -55,9 +60,9 @@ internal sealed partial class MainWindow : Window
         FontFamily = new FontFamily("Segoe UI, Microsoft YaHei");
         FontSize = 13;
         UseLayoutRounding = false;
-        Title = "Seenextor";
+        Title = "Saynext";
         using (var image = typeof(MainWindow).Assembly.GetManifestResourceStream(
-            OperatingSystem.IsWindows() ? "Assets/Seenextor.ico" : "Assets/Seenextor.png"))
+            OperatingSystem.IsWindows() ? "Assets/Saynext.ico" : "Assets/Saynext.png"))
             Icon = new WindowIcon(image!);
         AddHandler(KeyDownEvent, (_, e) =>
         {
@@ -70,7 +75,7 @@ internal sealed partial class MainWindow : Window
         MinWidth = 620;
         MinHeight = 420;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        AutomationProperties.SetName(this, "Seenextor");
+        AutomationProperties.SetName(this, "Saynext");
         WindowDecorations = WindowDecorations.None;
         ExtendClientAreaToDecorationsHint = false;
         ExtendClientAreaTitleBarHeightHint = 0;
@@ -121,12 +126,16 @@ internal sealed partial class MainWindow : Window
             Child = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), Children = { menu, settings } }
         };
         _surface.Children.Add(_body);
+        // Toast layer sits above page content but below the window chrome.
+        var toastHost = new ToastHost(() => _still) { IsHitTestVisible = true };
+        Grid.SetRowSpan(toastHost, 2);
+        toastHostField = toastHost;
         var main = Columns("150,*", rail, _surface);
         var footer = new Border
         {
             Background = StatusBar, BorderBrush = Rule, BorderThickness = new Thickness(0, 1, 0, 0),
             Padding = new Thickness(12, 0, 18, 0),
-            Child = Columns("Auto,*", Copy("Seenextor　·　桌面语音助理", 12, Muted), _notice)
+            Child = Columns("Auto,*", Copy("Saynext　·　桌面语音助理", 12, Muted), _notice)
         };
         _notice.Foreground = Lavender;
         _notice.HorizontalAlignment = HorizontalAlignment.Right;
@@ -147,7 +156,7 @@ internal sealed partial class MainWindow : Window
         {
             Background = sheen, Margin = new Thickness(1),
             RowDefinitions = new RowDefinitions("*,24"),
-            Children = { main, footer, frame }
+            Children = { main, footer, frame, toastHost }
         };
         var rim = new Border
         {

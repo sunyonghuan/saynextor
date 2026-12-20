@@ -1,4 +1,4 @@
-using Avalonia;
+﻿using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -15,7 +15,7 @@ internal sealed partial class MainWindow
     private Control Overview()
     {
         bool idle = Idle;
-        var brand = Copy("Seenextor", 38);
+        var brand = Copy("Saynext", 38);
         brand.Foreground = new SolidColorBrush(Color.Parse("#F6F6FF"));
         brand.FontWeight = FontWeight.Bold;
         var talk = IconAction(idle ? Mic : Stop, idle ? "开启语音（可能计费）" : "挂断", () =>
@@ -33,7 +33,7 @@ internal sealed partial class MainWindow
         talk.Content = Glyph(idle ? Mic : Stop, 16, new SolidColorBrush(Color.Parse("#19152B")));
         talk.BorderBrush = new SolidColorBrush(Color.Parse(idle ? "#C7BDFF" : "#FF909C"));
         brand.LineHeight = 42;
-        var slogan = Copy("看见未来的人", 12, Muted);
+        var slogan = Copy("与未来对话", 12, Muted);
         slogan.LetterSpacing = 4;
         slogan.Margin = new Thickness(0, 7, 0, 28);
         slogan.Foreground = new SolidColorBrush(Color.Parse("#C6C2E7"));
@@ -63,18 +63,44 @@ internal sealed partial class MainWindow
         hero.DetachedFromVisualTree += (_, _) => SizeChanged -= Resize;
         void Resize(object? sender, SizeChangedEventArgs e) => ResizeHero();
 
+        Control ToolCounts(int plugins)
+        {
+            const string plug = "M9 7 V3 M15 7 V3 M7 7 H17 V11 A5 5 0 0 1 7 11 Z M12 16 V21";
+            var count = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,Auto,Auto") };
+            var items = new Control[] { Glyph(plug, 16, Lavender), Copy(plugins.ToString(), 13),
+                Glyph(Symbols[2], 16, Lavender), Copy("1", 13) };
+            for (int i = 0; i < items.Length; i++)
+            {
+                items[i].VerticalAlignment = VerticalAlignment.Center;
+                items[i].Margin = new Thickness(i % 2 == 0 ? (i == 0 ? 0 : 14) : 4, 0, 0, 0);
+                Grid.SetColumn(items[i], i);
+                count.Children.Add(items[i]);
+            }
+            return count;
+        }
+
         Border Metric(string label, string detail, string state, int page)
+        {
+            var text = Copy(detail, 12, Muted);
+            text.TextWrapping = TextWrapping.NoWrap;
+            text.TextTrimming = TextTrimming.CharacterEllipsis;
+            text.Margin = new Thickness(0, 0, 8, 0);
+            ToolTip.SetTip(text, detail);
+            return MetricControl(label, text, detail, state, page);
+        }
+
+        Border MetricControl(string label, Control detail, string accessible, string state, int page)
         {
             var icon = Glyph(page == 5 ? "M2 12h6l3-9 4 18 2-9h5" : Symbols[page], 16, Lavender);
             icon.VerticalAlignment = VerticalAlignment.Center;
             icon.HorizontalAlignment = HorizontalAlignment.Left;
             var name = Copy(label);
             name.FontWeight = FontWeight.Bold;
-            var value = Copy(detail, 12, Muted);
-            value.TextWrapping = TextWrapping.NoWrap;
-            value.TextTrimming = TextTrimming.CharacterEllipsis;
+            var value = detail;
+            value.VerticalAlignment = VerticalAlignment.Center;
             value.Margin = new Thickness(0, 0, 8, 0);
-            ToolTip.SetTip(value, detail);
+            ToolTip.SetTip(value, accessible);
+            AutomationProperties.SetName(value, accessible);
             var row = Columns("28,92,*,Auto,36", icon, name, value,
                 Copy(state, 13, Mint), IconAction(Next, "进入" + Titles[page], () => Navigate(page)));
             row.Children[^1].HorizontalAlignment = HorizontalAlignment.Right;
@@ -99,7 +125,7 @@ internal sealed partial class MainWindow
             Metric("语音供应商", Selection("provider", Prefs.ProviderId) + (Prefs.ProviderId is string id && Prefs.Voice.TryGetValue(id, out var voice) ? " · " + voice.DisplayVoice : ""), ConnectionLabel, 1),
             Metric("动画界面", Selection("animation", Prefs.AnimationId), Prefs.AnimationId == null ? "内置" : "已选择", 3),
             Metric("麦克风", "系统默认", idle ? (Prefs.Standby ? "待机已启用" : "已释放") : StateLabel, 5),
-            Metric("工具总数", $"{enabled} 个插件已启用 · 含 1 个内置工具", enabled == 0 ? "1 个工具" : "通话时加载", 2)));
+            MetricControl("工具总数", ToolCounts(enabled), $"已启用插件 {enabled} 个，内置工具 1 个", enabled == 0 ? "1 个工具" : "通话时加载", 2)));
     }
 
     private string Selection(string role, string? id)

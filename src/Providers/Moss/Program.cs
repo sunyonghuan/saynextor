@@ -15,6 +15,7 @@ internal sealed partial class Program
         {
             if (args is ["doctor", "--config-stdin", "--json"]) return await Doctor.Run();
             if (args is ["welcome-once", "--allow-billing", "--config-stdin", "--json"]) return await Live.WelcomeOnce();
+            if (args is ["preview-once", "--allow-billing", "--config-stdin", "--json"]) return await PreviewOnce();
             if (args.Length != 0) return 2;
             return await new Program().Serve();
         }
@@ -240,12 +241,7 @@ internal sealed partial class Program
                     _ = ListVoices(r, Config(p));
                     return;
                 case "provider.voices.preview":
-                    if (!preview.IsCompleted || live != null && (!live.Completion.IsCompleted || !live.Released))
-                        throw new Fault("busy");
-                    if (p.Count != 2 || p.Need("voiceId") != SampleId) throw new Fault("unsupported_capability");
-                    string requestId = p.Need("requestId");
-                    preview = Task.Run(() => Preview(r, requestId));
-                    return;
+                    throw new Fault("unsupported_method");
                 default: throw new Fault("unsupported_method");
             }
         }

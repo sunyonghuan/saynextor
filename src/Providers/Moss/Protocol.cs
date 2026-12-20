@@ -14,7 +14,8 @@ internal sealed class Fault(string code, string? field = null) : Exception(code)
         ["message"] = Message switch
         {
             "invalid_argument" => "请检查指定字段的类型和取值。",
-            "device_unavailable" => "请检查 SDL2、默认设备及麦克风权限。",
+            "device_unavailable" => "默认录音或播放设备不可用，请检查系统默认设备。",
+            "audio_backend_unavailable" => "供应商音频组件缺失或无法加载，请重新安装完整程序包。",
             "auth_failed" => "服务拒绝鉴权，请检查密钥。",
             "network_error" => "无法维持实时连接。",
             "unsupported_capability" => "当前版本不支持此能力。",

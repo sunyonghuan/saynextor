@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using Avalonia.Controls;
 using Avalonia.Threading;
 
@@ -44,7 +44,7 @@ internal sealed unsafe partial class Win32Tray : IDisposable
         // CreateIconFromResourceEx expects one frame. Prefer the closest ICO
         // size at or above the system small-icon size to avoid upscaling.
         int width = GetSystemMetrics(49), height = GetSystemMetrics(50);
-        using var image = typeof(Win32Tray).Assembly.GetManifestResourceStream("Assets/Seenextor.ico")!;
+        using var image = typeof(Win32Tray).Assembly.GetManifestResourceStream("Assets/Saynext.ico")!;
         using var reader = new BinaryReader(image);
         image.Position = 4;
         int count = reader.ReadUInt16();
