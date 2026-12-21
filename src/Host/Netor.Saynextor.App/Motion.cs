@@ -1,6 +1,7 @@
 ﻿using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Layout;
 using Avalonia.Threading;
 using static Netor.Saynextor.App.Ui;
 using static System.Math;
@@ -188,5 +189,155 @@ internal sealed class TalkHalo : Control
                 1.5, lineCap: PenLineCap.Round);
             context.DrawEllipse(null, pen, center, radius, radius);
         }
+    }
+}
+
+// 列表行的悬停扫光：沿用使用统计「账户卡」的 119° 白色高光带（#11FFFFFF），
+// 鼠标进入时从左向右扫过一次即停；不加底色、不改边框。离开立即复位，
+// 再次进入重新扫一次。减少动态效果时不扫光。
+internal sealed class MarqueeRow : Decorator
+{
+    private readonly Func<bool> still;
+    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(16) };
+    private readonly System.Diagnostics.Stopwatch watch = new();
+    private bool attached, hover;
+    private double shine = -1;
+    private static readonly Color Sweep = Color.Parse("#11FFFFFF");
+    private const double SweepMs = 640;
+
+    public MarqueeRow(Func<bool> still, Control child)
+    {
+        this.still = still;
+        Child = child;
+        ClipToBounds = false;
+        timer.Tick += (_, _) => Step();
+    }
+
+    protected override void OnAttachedToVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        attached = true;
+        PropertyChanged += OnProperty;
+        Tick();
+    }
+
+    protected override void OnDetachedFromVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        attached = false;
+        timer.Stop();
+        PropertyChanged -= OnProperty;
+    }
+
+    private void OnProperty(object? sender, Avalonia.AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == IsPointerOverProperty) Tick();
+    }
+
+    private void Tick()
+    {
+        hover = IsPointerOver;
+        if (!hover || still())
+        {
+            shine = -1;
+            timer.Stop();
+            InvalidateVisual();
+            return;
+        }
+        shine = 0;
+        watch.Restart();
+        if (attached && !timer.IsEnabled) timer.Start();
+        InvalidateVisual();
+    }
+
+    private void Step()
+    {
+        if (!attached || !hover || still()) { shine = -1; timer.Stop(); InvalidateVisual(); return; }
+        shine = watch.Elapsed.TotalMilliseconds / SweepMs;
+        if (shine >= 1) { shine = -1; timer.Stop(); }
+        InvalidateVisual();
+    }
+
+    private static SolidColorBrush Tint(Color tone, byte alpha) => new(Color.FromArgb(alpha, tone.R, tone.G, tone.B));
+
+    // 与账户卡相同：角度投到矩形上的 CSS 线性渐变。
+    private static LinearGradientBrush Wash(double degrees, double width, double height,
+        params (double At, Color Color)[] stops)
+    {
+        double x = Math.Sin(degrees * Math.PI / 180), y = -Math.Cos(degrees * Math.PI / 180);
+        double radius = (Math.Abs(width * x) + Math.Abs(height * y)) / 2;
+        x *= radius / width;
+        y *= radius / height;
+        var brush = new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(.5 - x, .5 - y, RelativeUnit.Relative),
+            EndPoint = new RelativePoint(.5 + x, .5 + y, RelativeUnit.Relative)
+        };
+        foreach (var (at, color) in stops) brush.GradientStops.Add(new GradientStop(color, at));
+        return brush;
+    }
+
+    public override void Render(DrawingContext context)
+    {
+        if (shine < 0) return;
+        double w = Bounds.Width, h = Bounds.Height;
+        if (w <= 1 || h <= 1) return;
+        var rect = new RoundedRect(new Rect(Bounds.Size), Compact);
+        // 带子中心从 -0.2 扫到 1.2，与账户卡 sweep 位移同轨迹；边缘柔和衰减。
+        double center = -0.2 + 1.4 * shine;
+        double Strength(double at) => Math.Clamp(1 - Math.Abs(at - center) / 0.18, 0, 1);
+        var stops = new List<(double At, Color Color)> { (0, Tint(Sweep, (byte)Math.Round(Sweep.A * Strength(0))).Color) };
+        foreach (double at in new[] { center - 0.18, center, center + 0.18, 1.0 })
+        {
+            if (at <= 0 || at >= 1) continue;
+            stops.Add((at, Tint(Sweep, (byte)Math.Round(Sweep.A * Strength(at))).Color));
+        }
+        stops.Add((1, Tint(Sweep, (byte)Math.Round(Sweep.A * Strength(1))).Color));
+        context.DrawRectangle(Wash(119, w, h, stops.ToArray()), null, rect);
+    }
+}
+
+// 概述状态卡片的美术状态图：每张卡片传入自己的绘制回调，tick 只在动画运行时递增；
+// 离开可视树即停表，减少动态效果时只画静止帧。
+internal sealed class StateArt : Control
+{
+    private readonly Func<bool> animate;
+    private readonly Action<DrawingContext, Rect, double, bool> paint;
+    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(40) };
+    private double tick;
+    private bool attached;
+
+    public StateArt(Func<bool> animate, Action<DrawingContext, Rect, double, bool> paint)
+    {
+        this.animate = animate;
+        this.paint = paint;
+        MinHeight = 40;
+        VerticalAlignment = VerticalAlignment.Stretch;
+        IsHitTestVisible = false;
+        ClipToBounds = false;
+        timer.Tick += (_, _) => { tick++; InvalidateVisual(); };
+    }
+
+    protected override void OnAttachedToVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        attached = true;
+        if (animate()) timer.Start();
+    }
+
+    protected override void OnDetachedFromVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        attached = false;
+        timer.Stop();
+    }
+
+    public override void Render(DrawingContext context)
+    {
+        if (!attached) return;
+        bool moving = animate();
+        if (moving && !timer.IsEnabled) timer.Start();
+        if (!moving) timer.Stop();
+        paint(context, new Rect(Bounds.Size), moving ? tick : 0, moving);
     }
 }

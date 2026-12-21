@@ -13,7 +13,9 @@ namespace Netor.Saynextor.App;
 
 internal sealed partial class MainWindow : Window
 {
-    private static readonly string[] Titles = ["概述", "语音设置", "工具插件", "动画表现", "使用统计", "设置"];
+    internal const int PageOverview = 0, PageProvider = 1, PageTools = 2, PageMcp = 3,
+        PageAnimation = 4, PageUsage = 5, PageSettings = 6;
+    private static readonly string[] Titles = ["概述", "语音设置", "工具插件", "MCP 设置", "动画表现", "使用统计", "设置"];
     private readonly Border[] _nav = new Border[Titles.Length];
     private readonly ScrollViewer _body = new() { Margin = new Thickness(16, 34, 16, 12) };
     private readonly TextBlock _notice = Copy("", 12, Muted);
@@ -64,6 +66,13 @@ internal sealed partial class MainWindow : Window
             Icon = new WindowIcon(image!);
         AddHandler(KeyDownEvent, (_, e) =>
         {
+            if (e.Key == Key.Escape && _mcpDraft is not null)
+            {
+                e.Handled = true;
+                _mcpDraft = null;
+                Navigate(PageMcp);
+                return;
+            }
             if (e.Key != Key.Q || e.KeyModifiers != KeyModifiers.Control) return;
             e.Handled = true;
             RequestExit();
@@ -108,6 +117,7 @@ internal sealed partial class MainWindow : Window
             marker.BorderBrush = Lavender;
             _nav[i] = marker;
             var item = new Grid { Children = { marker, entry } };
+            if (i == PageMcp) _mcpNavItem = item;
             if (page == Titles.Length - 1) settings = item;
             else menu.Children.Add(item);
         }
@@ -124,6 +134,13 @@ internal sealed partial class MainWindow : Window
             Child = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), Children = { menu, settings } }
         };
         _surface.Children.Add(_body);
+        _mcpOverlay = new Border
+        {
+            IsVisible = false,
+            Background = new SolidColorBrush(Color.Parse("#A60E1119")),
+            ClipToBounds = true
+        };
+        _surface.Children.Add(_mcpOverlay);
         // Toast layer sits above page content but below the window chrome.
         var toastHost = new ToastHost(() => _still) { IsHitTestVisible = true };
         Grid.SetRowSpan(toastHost, 2);
@@ -133,7 +150,7 @@ internal sealed partial class MainWindow : Window
         {
             Background = StatusBar, BorderBrush = Rule, BorderThickness = new Thickness(0, 1, 0, 0),
             Padding = new Thickness(12, 0, 18, 0),
-            Child = Columns("Auto,*", Copy("Saynextor　·　桌面语音助理", 12, Muted), _notice)
+            Child = Columns("Auto,*", Copy("v" + typeof(MainWindow).Assembly.GetName().Version!.ToString(3), 12, Muted), _notice)
         };
         _notice.Foreground = Lavender;
         _notice.HorizontalAlignment = HorizontalAlignment.Right;
@@ -179,15 +196,17 @@ internal sealed partial class MainWindow : Window
         {
             if (!_still && e.Property == TextBlock.TextProperty && IsVisible) Enter(_notice, 110, 2, 0, 1);
         };
+        RefreshMcpNavigation();
         BindVoice();
-        Navigate(0);
+        Navigate(PageOverview);
     }
 
     private void Navigate(int page)
     {
         if (_closing) return;
-        if (page == 1) StartupCrash.Stage = "provider-navigation";
+        if (page == PageProvider) StartupCrash.Stage = "provider-navigation";
         else if (StartupCrash.Stage.StartsWith("provider-", StringComparison.Ordinal)) StartupCrash.Stage = "opened";
+        if (page == PageMcp && !McpAvailable) page = PageTools;
         for (int i = 0; i < _nav.Length; i++)
         {
             _nav[i].IsVisible = i == page;
@@ -202,37 +221,43 @@ internal sealed partial class MainWindow : Window
         StopTest();
         _wakeLabel = null;
         _testButton = null;
+        _wakeHalo = null;
+        _wakeWasTesting = false;
+        _wakeTestDone = null;
         _rememberForm?.Invoke();
         _rememberForm = null;
         bool changed = page != _page;
         _page = page;
+        if (page != PageMcp) { _mcpDraft = null; _mcpPendingDelete = []; _mcpLoaded = false; _mcpSelecting = false; _mcpSelected.Clear(); }
         _generation++;
         _meter = null;
         _surface.Background = page switch
         {
-            0 => Halo,
-            4 => new LinearGradientBrush
+            PageOverview => Halo,
+            PageUsage => new LinearGradientBrush
             {
                 EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
                 GradientStops = { new GradientStop(Color.Parse("#30121620"), 0), new GradientStop(Color.Parse("#73121620"), 1) }
             },
             _ => Brushes.Transparent
         };
-        _body.Margin = new Thickness(16, page == 0 ? 0 : 34, 16, page == 4 ? 6 : 12);
+        _body.Margin = new Thickness(16, page == PageOverview ? 0 : 34, 16, page == PageUsage ? 6 : 12);
         _notice.Text = _settings.Warning ?? (_catalog.Issues.Count == 0 ? "" : $"隔离 {_catalog.Issues.Count} 项（详见设置）");
         Control view = page switch
         {
-            0 => Overview(),
-            1 => Provider(),
-            2 => Tools(),
-            3 => AnimationPage(),
-            4 => Usage(),
+            PageOverview => Overview(),
+            PageProvider => Provider(),
+            PageTools => Tools(),
+            PageMcp => McpSettings(),
+            PageAnimation => AnimationPage(),
+            PageUsage => Usage(),
             _ => Settings()
         };
         var title = Copy(Titles[page], 16);
         title.FontWeight = FontWeight.Bold;
         Control headerAction = Copy(typeof(MainWindow).Assembly.GetName().Version!.ToString(3) + "　/　本地设置", 12, Muted);
-        if (page == 5)
+        if (page == PageMcp) headerAction = McpHeaderActions();
+        if (page == PageSettings)
         {
             var exit = new Button
             {
@@ -249,8 +274,8 @@ internal sealed partial class MainWindow : Window
             Child = Columns("*,Auto", title, headerAction)
         };
         header.Margin = new Thickness(0, 0, 0, 2);
-        var content = page is 0 or 4 ? view : Stack(header, view);
-        if (page == 1) StartupCrash.Stage = "provider-attach";
+        var content = page is PageOverview or PageUsage ? view : Stack(header, view);
+        if (page == PageProvider) StartupCrash.Stage = "provider-attach";
         _body.Content = content;
         if (!_still && changed)
         {
@@ -258,7 +283,8 @@ internal sealed partial class MainWindow : Window
             foreach (var ring in content.GetVisualDescendants().OfType<SoundRing>()) Enter(ring, 210, 0, .4, .97);
         }
         _body.Offset = default;
-        if (page == 1) StartupCrash.Stage = "provider-page";
+        UpdateMcpOverlay();
+        if (page == PageProvider) StartupCrash.Stage = "provider-page";
     }
 
     // 点击/状态切换的弹性脉冲：先鼓起到 1+amplitude，再回落收稳，全程 ms 毫秒。

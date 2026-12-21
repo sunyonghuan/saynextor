@@ -13,6 +13,6 @@
 
 `plugin.json` 使用 UTF-8 无 BOM、LF 换行。修改清单后须复核版本、入口及 Pack 中锁定的 SHA-256。不得打包 `settings/` 或 `data/mcp/`。
 
-后续 MCP 连接、工具发现与名称映射均由插件进程负责，凭据不经过宿主。运行时配置位于 `AppContext.BaseDirectory` 下的 `data/mcp/`，不随插件分发。
+后续 MCP 连接、工具发现与名称映射均由插件进程负责，凭据不经过宿主。运行时配置位于配置根下的 `data/mcp/`（优先 `SAYNEXTOR_DATA_ROOT`，其次标准布局检测到的宿主目录，最后才是 `AppContext.BaseDirectory`），不随插件分发。宿主启动时设置 `SAYNEXTOR_DATA_ROOT`，因此配置保存在宿主目录的 `data/mcp/`，插件包更新不会清除配置。
 
 参见[工具插件契约](../../../docs/0.0.1/contracts/工具插件契约.md)和[MCP Provider 设计与执行方案](../../../docs/0.0.1/MCP%20Provider设计与执行方案.md)。

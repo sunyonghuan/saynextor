@@ -2,6 +2,8 @@
   "id": "moss",
   "role": "provider",
   "version": "1.0.0",
+  "displayName": "MOSS Live",
+  "description": "语音供应商：连接 MOSS Live 实时语音服务。",
   "protocolMajor": 1,
   "entrypoints": {
     "win-x64": "moss.provider.exe",

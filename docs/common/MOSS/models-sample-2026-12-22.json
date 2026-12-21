@@ -1,0 +1,107 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "moss-image-prompt-enhancer-1.0",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "MOSS"
+    },
+    {
+      "id": "moss-speech",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "MOSS"
+    },
+    {
+      "id": "moss-speech-enhance",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "MOSS"
+    },
+    {
+      "id": "moss-transcribe-diarize-flash-2026-09-02",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "MOSS"
+    },
+    {
+      "id": "moss-transcribe-diarize-pro",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "MOSS"
+    },
+    {
+      "id": "moss-tts-1.5-flash",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "MOSS"
+    },
+    {
+      "id": "moss-tts-1.0-pro",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "MOSS"
+    },
+    {
+      "id": "moss-tts-2.0-flash-preview",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "MOSS"
+    },
+    {
+      "id": "moss-tts-2.0-pro-preview",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "MOSS"
+    },
+    {
+      "id": "moss-ttsd-1.0",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "MOSS"
+    },
+    {
+      "id": "moss-vl-1.0",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "MOSS"
+    },
+    {
+      "id": "moss-vl-realtime-1.0",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "MOSS"
+    },
+    {
+      "id": "moss-voice-design-2.0",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "MOSS"
+    },
+    {
+      "id": "moss-voice-generator-1.0",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "MOSS"
+    },
+    {
+      "id": "nex-n2.6",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "MOSS"
+    },
+    {
+      "id": "nex-n2.6-2026-11-05",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "MOSS"
+    },
+    {
+      "id": "tob-kimi-k3",
+      "object": "model",
+      "created": 1767225600,
+      "owned_by": "kimi"
+    }
+  ]
+}

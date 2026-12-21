@@ -27,11 +27,12 @@ internal sealed class AnimationPreview : Border
     // null = built-in glass, atom/blink = embedded plugin layer, anything else = placeholder.
     internal static bool Supports(string? id) => id is null or "atom" or "blink";
 
-    internal AnimationPreview(string? id, Func<bool> talking, Func<bool> animate)
+    // height / layerScale 供概述卡片等较小区域复用：默认值保持动画表现页原来的 112 / 1.55。
+    internal AnimationPreview(string? id, Func<bool> talking, Func<bool> animate, double height = 112, double layerScale = LayerScale)
     {
         this.talking = talking;
         this.animate = animate;
-        Height = 112;
+        Height = height;
         if (id is null)
         {
             Child = new SoundRing(new OrbClock(), talking, animate);
@@ -56,7 +57,7 @@ internal sealed class AnimationPreview : Border
         layer.HorizontalAlignment = HorizontalAlignment.Center;
         layer.VerticalAlignment = VerticalAlignment.Center;
         layer.RenderTransformOrigin = new RelativePoint(.5, .5, RelativeUnit.Relative);
-        layer.RenderTransform = new ScaleTransform(LayerScale, LayerScale);
+        layer.RenderTransform = new ScaleTransform(layerScale, layerScale);
         Child = layer;
 
         resume.Tick += (_, _) => Tick();

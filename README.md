@@ -1,4 +1,4 @@
-﻿# Saynextor · 预见未来的人
+﻿# Saynextor · 预言未来的人
 
 当前版本 **0.0.2**，开发阶段。文档索引：[docs/README.md](docs/README.md)。
 

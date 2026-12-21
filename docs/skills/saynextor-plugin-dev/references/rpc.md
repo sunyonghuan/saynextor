@@ -90,6 +90,7 @@ error payload：`{code:string,message:string,retryable:boolean,details?:object}`
 ```
 
 - id `^[a-z][a-z0-9-]*$`，`host` 保留；role ∈ provider/animation/tools；按 (role,id) 判重，重复双方全部隔离。
+- 可选 `displayName`（展示名）与 `description`（简介）：界面显示用，缺省回退 id / “未提供简介”；超长（60/1000）或空白即清单无效。工具页对每个工具插件空闲时做一次短暂握手探测其 `tools.catalog` 项数，以「扳手图标 + N」显示（探测中 …，未知 ?，悬停有全称提示）。
 - entrypoints 键为 RID，值为**包内相对路径**（拒绝 `..`、盘符、反斜杠、控制字符、链接）；清单放 RID 目录**外**一层。Windows 入口须 .exe，Unix 须执行位。无当前 RID 入口不回退其他平台。
 - 扫描根：`AppContext.BaseDirectory/plugins` 与 `AppContext.BaseDirectory/data/plugins`，仅一级包目录，不递归。
 - 发布布局：`plugins/<id>/plugin.json` + `plugins/<id>/<RID>/<id>.<role>[.exe]` + 该 RID 运行依赖。

@@ -44,11 +44,11 @@ foreach ($model in 'en.phone','tokens.txt',"decoder-$suffix.onnx","encoder-$suff
 }
 # Pin reviewed manifests (including all keys) to reject duplicate keys and extra config.
 $packages = @(
-    @{Id='atom'; Role='animation'; Dir='Atom'; Manifest='src/Animations/Atom/plugin.json'; Hash='F081EF5E8C99E303862A1CAF4A5731FD63D2CE455DE37B5DCB500B202A588A15'},
-    @{Id='blink'; Role='animation'; Dir='Blink'; Manifest='src/Animations/Blink/plugin.json'; Hash='43ABB152F14149A3B1F0D4D9855FE3752A8F9797B1BDEDB418DF91E0447489C2'},
-    @{Id='moss'; Role='provider'; Dir='Moss'; Manifest="$src/Moss/plugin.json"; Hash='90AD318FB4A83901675B9AC0E2066691C3F43E4B9655130A5E1126B45BCAB794'},
-    @{Id='notes'; Role='tools'; Dir='Notes'; Manifest='src/Tools/Notes/plugin.json'; Hash='2652003DDC84164E46A023BF1A27B365A654CB5BCF1E4F918D4EBF27DFF65C0E'},
-    @{Id='mcp'; Role='tools'; Dir='Mcp'; Manifest='src/Tools/Mcp/plugin.json'; Hash='111E9B25634A062E48CE04EBFCB27181BBA42713DD6D6882448D1DA7B98CB084'}
+    @{Id='atom'; Role='animation'; Dir='Atom'; Manifest='src/Animations/Atom/plugin.json'; Hash='2ECB0B4741F2C221F088A8CD39D67F125CEF35BB89F0A90D5505859AF8EDADD8'},
+    @{Id='blink'; Role='animation'; Dir='Blink'; Manifest='src/Animations/Blink/plugin.json'; Hash='D79CCA43890AF82646B0B53A7A9B00FDAA80F6B6E0FA6977A56D70CE669FB74A'},
+    @{Id='moss'; Role='provider'; Dir='Moss'; Manifest="$src/Moss/plugin.json"; Hash='524D266EDD0BE5BE689FEA6B204FE57EE9424612A6BDAF85B3D62503B3421EA9'},
+    @{Id='notes'; Role='tools'; Dir='Notes'; Manifest='src/Tools/Notes/plugin.json'; Hash='CE864F3374AD4B89019ED8630D6F2D0AA6DBBDA845695D2D0085D4A94FDF9FD1'},
+    @{Id='mcp'; Role='tools'; Dir='Mcp'; Manifest='src/Tools/Mcp/plugin.json'; Hash='F3FF3F8AA0D2E60EC1248B5193DFDCB4C860D241A2086C6DB38833CAB8BF5517'}
 )
 foreach ($pkg in $packages) {
     $id = $pkg.Id

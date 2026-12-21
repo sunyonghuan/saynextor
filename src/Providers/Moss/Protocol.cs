@@ -47,7 +47,7 @@ internal static class Protocol
         JsonObject o = new()
         {
             ["id"] = "moss", ["version"] = typeof(Protocol).Assembly.GetName().Version!.ToString(3), ["protocolMajor"] = 1,
-            ["protocolMinor"] = 1, ["capabilities"] = new JsonArray(JsonValue.Create("doctor"), JsonValue.Create("voices.list"), JsonValue.Create("voices.preview"))
+            ["protocolMinor"] = 1, ["capabilities"] = new JsonArray(JsonValue.Create("doctor"), JsonValue.Create("voices.list"), JsonValue.Create("voices.preview"), JsonValue.Create("models.list"))
         };
         if (!describe) o["role"] = "provider";
         else
@@ -59,9 +59,10 @@ internal static class Protocol
                   "apiKey":{"type":"string","title":"API 密钥","format":"secret","minLength":1},
                   "voiceId":{"type":"string","title":"音色","x-source":"provider.voices.list","minLength":1,"maxLength":256},
                   "model":{"type":"string","title":"模型","default":"moss-live-1.1",
+                    "x-source":"provider.models.list",
                     "enum":["moss-live-1.1","moss-live-1.1-2026-12-03","moss-live-1.0"]},
                   "welcomeText":{"type":"string","title":"欢迎语（留空关闭）","description":"手动开启或语音唤醒成功后朗读一次，留空不播报。","default":"你好，我是小未来，有什么可以帮你？","maxLength":2000},
-                  "instructions":{"type":"string","title":"系统提示词","description":"设置回答风格和对话规则，留空使用模型默认行为。","default":"","maxLength":16000}
+                  "instructions":{"type":"string","title":"系统提示词","description":"设置回答风格和对话规则，留空使用模型默认行为；未修改时由宿主统一下发系统默认提示词。","default":"","maxLength":16000}
                 }}
                 """);
         }
@@ -76,7 +77,9 @@ internal static class Protocol
         if (c.ContainsKey("voiceId") && (c.Str("voiceId") is not { Length: > 0 and <= 256 } id ||
             id.Any(ch => char.IsControl(ch) || char.IsWhiteSpace(ch)) || id == c.Str("apiKey")))
             throw new Fault("invalid_argument", "voiceId");
-        if (c.ContainsKey("model") && c.Str("model") is not ("moss-live-1.1" or "moss-live-1.1-2026-12-03" or "moss-live-1.0"))
+        // 模型目录契约：configure 只做格式校验，成员有效性由会话启动时上游裁决。
+        if (c.ContainsKey("model") && (c.Str("model") is not { Length: > 0 and <= 256 } model ||
+            model.Any(ch => char.IsControl(ch) || char.IsWhiteSpace(ch)) || model == c.Str("apiKey")))
             throw new Fault("invalid_argument", "model");
         if (c.ContainsKey("instructions") && (c.Str("instructions") is not string s || s.EnumerateRunes().Count() > 16000))
             throw new Fault("invalid_argument", "instructions");

@@ -37,14 +37,11 @@ internal sealed partial class MainWindow
         {
             var config = configReader?.Invoke();
             if (config == null) { try { process.Kill(); } catch { } return "试听失败：未找到已保存的配置。"; }
-            // Only what the sample needs: the key, the voice, the model the session will use and the
-            // text to speak. Never forward the whole settings blob.
-            var safe = new JsonObject
-            {
-                ["apiKey"] = config["apiKey"]?.GetValue<string>(), ["voiceId"] = id,
-                ["model"] = config["model"]?.GetValue<string>() ?? "moss-live-1.1",
-                ["welcomeText"] = welcomeText ?? ""
-            };
+            // Only what the sample needs. Never forward the whole settings blob, and never
+            // invent a model: the provider's own default applies when none is saved.
+            var safe = new JsonObject { ["apiKey"] = config["apiKey"]?.GetValue<string>(), ["voiceId"] = id };
+            if (config["model"]?.GetValue<string>() is { Length: > 0 } model) safe["model"] = model;
+            if (welcomeText is { Length: > 0 }) safe["welcomeText"] = welcomeText;
             await process.StandardInput.WriteLineAsync(safe.ToJsonString());
             process.StandardInput.Close();
             await process.StandardOutput.ReadToEndAsync(token);
@@ -165,7 +162,7 @@ internal sealed partial class MainWindow
             var draft = _drafts.GetValueOrDefault(draftKey);
             var sharedRows = new List<Control>();
             // Only the bundled MOSS schema has a fixed upstream and a known API-key slot.
-            bool persistKey = IsBundledMoss(selected) &&
+            bool persistKey =
                 fields["apiKey"]?["format"]?.GetValue<string>() == "secret" &&
                 !fields.ContainsKey("endpoint") && !fields.ContainsKey("url");
             string restoredKey = persistKey && saved?.Version == version ? saved?.ApiKey ?? "" : "";
@@ -183,6 +180,7 @@ internal sealed partial class MainWindow
             var capabilities = description["capabilities"] as JsonArray ?? throw new InvalidDataException();
             bool supportsPreview = capabilities.Any(n => n?.GetValue<string>() == "voices.preview");
             bool directory = capabilities.Any(n => n?.GetValue<string>() == "voices.list");
+            bool modelDirectory = capabilities.Any(n => n?.GetValue<string>() == "models.list");
             JsonObject ReadConfig()
             {
                 var config = new JsonObject();
@@ -194,9 +192,11 @@ internal sealed partial class MainWindow
                 }
                 return config;
             }
+            Dictionary<string, Control>? combined = null;
             foreach (var (key, node) in fields)
             {
                 var spec = node!.AsObject();
+                bool optional = !required.Contains(key);
                 var label = (spec["title"]?.GetValue<string>() ?? key) + (required.Contains(key) ? " *" : "");
                 bool secret = key == "apiKey" || spec["format"]?.GetValue<string>() == "secret";
                 if (secret) secrets.Add(key);
@@ -280,8 +280,15 @@ internal sealed partial class MainWindow
                         playing = stop;
                         RenderSample();
                         var task = PlaySample(selected, SelectedId(), stop.Token,
-                            () => Prefs.Voice.TryGetValue(selected.Id, out var saved) && !string.IsNullOrWhiteSpace(saved?.ApiKey)
-                                ? new JsonObject { ["apiKey"] = saved!.ApiKey, ["model"] = saved.Model } : null,
+                            () =>
+                            {
+                                if (Prefs.Voice.TryGetValue(selected.Id, out var saved) && !string.IsNullOrWhiteSpace(saved?.ApiKey))
+                                    return new JsonObject { ["apiKey"] = saved!.ApiKey, ["model"] = saved.Model };
+                                // 刚校验保存但尚未写入快照时用本页已验证配置兜底。
+                                if (_validated == selected && _config?["apiKey"]?.GetValue<string>() is { Length: > 0 } key)
+                                    return new JsonObject { ["apiKey"] = key, ["model"] = _config!["model"]?.GetValue<string>() };
+                                return null;
+                            },
                             Prefs.Common?.WelcomeText);
                         _previewTask = task;
                         _operations.Add(task);
@@ -432,7 +439,101 @@ internal sealed partial class MainWindow
                     play.HorizontalAlignment = refresh.HorizontalAlignment = find.HorizontalAlignment = more.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right;
                     var voiceRow = Columns("*,36,36", box, play, refresh);
                     var searchRow = Columns("*,36,36", search, find, more);
-                    rows.Add(Stack(FieldRow("会话音色", voiceRow), FieldRow("音色搜索", searchRow)));
+                    rows.Add(Stack(FieldRow("音色搜索", searchRow), FieldRow("会话音色", voiceRow)));
+                    continue;
+                }
+                if (!secret && spec["x-source"]?.GetValue<string>() == "provider.models.list" && modelDirectory)
+                {
+                    // 模型目录（Provider模型目录契约）：进页拉取一次 + 显式刷新，代次丢弃迟到。
+                    // 显示名与模型 ID 分离：下拉显示 Label（名称+工具/价格标注），
+                    // 绑定与保存一律用纯 ID；旧配置/默认值可能带拼名注释，先剥离。
+                    string PureId(string text)
+                    {
+                        int cut = text.IndexOfAny(['（', '(', ' ', '\t']);
+                        return cut < 0 ? text : text[..cut];
+                    }
+                    value = PureId(value);
+                    var box = SelectField(label, [], -1);
+                    box.PlaceholderText = "请选择模型";
+                    var ids = new List<string>();
+                    string SelectedId() => box.SelectedIndex >= 0 && box.SelectedIndex < ids.Count ? ids[box.SelectedIndex] : "";
+                    values[key] = SelectedId;
+                    var catalog = new ModelDirectory();
+                    void Populate(string keep)
+                    {
+                        keep = PureId(keep);
+                        ids = new List<string>();
+                        var names = new List<string>();
+                        if (keep.Length > 0 && catalog.Search(null).All(m => m.Id != keep))
+                        {
+                            ids.Add(keep);
+                            names.Add(keep + "（不在当前目录，可能已下架）");
+                        }
+                        foreach (var item in catalog.Search(null))
+                        {
+                            ids.Add(item.Id);
+                            names.Add(ModelDirectory.Label(item));
+                        }
+                        box.ItemsSource = names.ToArray();
+                        box.SelectedIndex = ids.IndexOf(keep);
+                    }
+                    Populate(value);
+                    Button refreshModels = null!;
+                    CancellationTokenSource? loadingModels = null;
+                    async void LoadModels()
+                    {
+                        if (loadingModels != null) { loadingModels.Cancel(); return; }
+                        await Track("provider-models", async () =>
+                        {
+                            if (!Current()) return;
+                            var config = ReadConfig();
+                            config.Remove(key);
+                            using var stop = CancellationTokenSource.CreateLinkedTokenSource(_window.Token);
+                            loadingModels = stop;
+                            refreshModels.Content = new Spinner(() => !_still && IsActive && WindowState != WindowState.Minimized);
+                            try
+                            {
+                                var target = new ModelDirectory();
+                                string? cursor = null;
+                                do
+                                {
+                                    var page = await FetchModelPage(selected, config, cursor, stop.Token);
+                                    stop.Token.ThrowIfCancellationRequested();
+                                    if (!Current()) return;
+                                    target.Append(cursor, page.Items, page.Next, page.Source, page.UpdatedAt);
+                                    cursor = page.Next;
+                                } while (cursor != null);
+                                catalog = target;
+                                Populate(SelectedId() is { Length: > 0 } keep ? PureId(keep) : value);
+                                Toast($"已加载 {catalog.Count} 个模型" + (catalog.Source == "static" ? "（静态镜像）" : ""), ToastKind.Success);
+                            }
+                            catch (Exception error)
+                            {
+                                if (Current())
+                                {
+                                    if (stop.IsCancellationRequested) Toast("已停止加载模型目录，选择未变", ToastKind.Info);
+                                    else Toast(error switch
+                                    {
+                                        RpcFault { Message: "busy" } => "模型目录服务繁忙，请稍后重试",
+                                        RpcFault { Message: "auth_failed" } => "模型目录鉴权失败，请检查密钥",
+                                        RpcFault { Message: "timeout" } or TimeoutException or OperationCanceledException => "加载模型目录超时",
+                                        _ => "模型目录加载失败，选择未变"
+                                    }, ToastKind.Error, "重试", LoadModels);
+                                    }
+                            }
+                            finally
+                            {
+                                loadingModels = null;
+                                if (Current()) refreshModels.Content = Glyph("M12 3 V15 M6 10 L12 16 L18 10 M4 20 H20");
+                            }
+                        });
+                    }
+                    refreshModels = IconAction("M12 3 V15 M6 10 L12 16 L18 10 M4 20 H20", "刷新模型目录", LoadModels);
+                    refreshModels.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right;
+                    box.DetachedFromVisualTree += (_, _) => loadingModels?.Cancel();
+                    // 进页拉取一次（契约：仅进页或显式刷新）。
+                    form.Loaded += (_, _) => { if (Current() && catalog.Count == 0) LoadModels(); };
+                    rows.Add(FieldRow(label, Columns("*,36", box, refreshModels)));
                     continue;
                 }
                 if (!secret && spec["enum"] is JsonArray options)
@@ -448,10 +549,10 @@ internal sealed partial class MainWindow
                 }
                 else
                 {
-                    bool multi = !secret && key is "welcomeText" or "instructions";
+                    bool multi = !secret && key == "instructions";
                     TextBox box = multi ? new TextBox { AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap } : new TextBox
                     {
-                        PlaceholderText = secret ? "请输入密钥" : label,
+                        PlaceholderText = secret ? "请输入密钥" : optional ? "选填" : label,
                         PasswordChar = secret ? '●' : '\0', RevealPassword = false, IsUndoEnabled = !secret
                     };
                     box.MinWidth = 140;
@@ -489,7 +590,22 @@ internal sealed partial class MainWindow
                     editor.DetachedFromVisualTree += (_, _) => { editor.RevealPassword = false; UpdateIcon(); };
                     rows.Add(FieldRow(label, editor, reveal));
                 }
-                else (shared ? sharedRows : persistKey && key == "model" ? extrasPanel : rows).Add(FieldRow(shared ? key == "instructions" ? "系统提示词" : "欢迎语" : label, field));
+                else if (!shared && key is "workspaceId" or "region")
+                {
+                    // 业务空间 ID 与地域合并为一行（两个字段都保留独立取值）。
+                    combined ??= new Dictionary<string, Control>();
+                    combined[key] = field;
+                    AutomationProperties.SetName(field, label);
+                    if (combined.ContainsKey("workspaceId") && combined.ContainsKey("region"))
+                    {
+                        var ws = combined["workspaceId"];
+                        var rg = combined["region"];
+                        ws.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
+                        rg.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
+                        rows.Add(Columns("98,*,8,140", Copy("业务空间 / 地域"), ws, new Border(), rg));
+                    }
+                }
+                else (shared ? sharedRows : rows).Add(FieldRow(shared ? key == "instructions" ? "系统提示词" : "欢迎语" : label, field));
             }
             var initial = values.ToDictionary(pair => pair.Key, pair => pair.Value());
             _rememberForm = () =>
@@ -536,7 +652,9 @@ internal sealed partial class MainWindow
                         if (k is not ("model" or "voiceId" or "welcomeText" or "instructions" or "apiKey") && Public(k) is string v)
                             extras[k] = v;
                     Prefs.Common = new(values.ContainsKey("welcomeText") ? Public("welcomeText") ?? "" : Prefs.Common?.WelcomeText,
-                        values.ContainsKey("instructions") ? Public("instructions") ?? "" : Prefs.Common?.Instructions);
+                        values.ContainsKey("instructions")
+                            ? (string.IsNullOrWhiteSpace(Public("instructions")) ? null : Public("instructions"))
+                            : Prefs.Common?.Instructions);
                     foreach (var key in values.Keys) _commonDraft.Remove(key);
                     foreach (var k in initial.Keys) initial[k] = values[k]();
                     Prefs.Voice[selected.Id] = new VoiceOptions(version, Public("model"), saved?.WelcomeText, saved?.Instructions, id,
@@ -562,36 +680,39 @@ internal sealed partial class MainWindow
             probe.IsEnabled = false;
             var actions = Columns("*,36,28", new Border(), probe, apply);
             actions.Height = 38;
-            actions.Margin = new Avalonia.Thickness(0, -8, 0, -8);
-            rows.Add(actions);
             fieldPanel.Children.Clear();
             foreach (var row in rows) fieldPanel.Children.Add(row);
             fieldPanel.IsVisible = true;
             form.Children.Clear();
             load.IsVisible = false;
+            // 不再使用折叠面板：更多供应商参数、欢迎语与系统提示词都直接展开成一个面板，
+            // 保存/测试按钮统一放到页面最下方。
+            var sharedFields = new List<Control>();
             if (extrasPanel.Count > 0)
-            {
-                var extra = Stack(extrasPanel.ToArray());
-                extra.Margin = new Avalonia.Thickness(0, 8);
-                form.Children.Add(new Expander
-                {
-                    Header = Copy("更多供应商参数 · 按声明显示", 12, Muted),
-                    Background = Brushes.Transparent, BorderThickness = default,
-                    Content = Card(extra), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch
-                });
-            }
+                sharedFields.Add(Card(Stack(extrasPanel.ToArray())));
+            // 语音唤醒的开关与唤醒词并到欢迎语卡片上方，不再单独占一张卡。
+            var wakeRows = WakeRows();
+            if (sharedRows.Count > 0) sharedRows.InsertRange(0, wakeRows);
+            else sharedRows.AddRange(wakeRows);
             if (sharedRows.Count > 0)
             {
-                form.Children.Add(Copy("公共设置 · 所有供应商"));
-                var sharedFields = Stack(sharedRows.ToArray());
-                sharedFields.Margin = new Avalonia.Thickness(0, 8);
-                form.Children.Add(new Expander
-                {
-                    Header = Copy("公共设置 · 欢迎语与系统提示词", 12, Muted),
-                    Background = Brushes.Transparent, BorderThickness = default,
-                    Content = Card(sharedFields), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch
-                });
+                var sharedCard = Card(Stack(sharedRows.ToArray()));
+                // 欢迎语与系统提示词卡片：内容上下留白，字段之间拉开距离，卡片下方留出间距。
+                ((StackPanel)sharedCard.Child!).Spacing = 8;
+                sharedCard.Padding = new Avalonia.Thickness(10, 8);
+                sharedCard.Margin = new Avalonia.Thickness(0, 8, 0, 12);
+                sharedFields.Add(sharedCard);
             }
+            if (sharedFields.Count > 0)
+            {
+                var panel = Stack(sharedFields.ToArray());
+                panel.Spacing = 6;
+                panel.Margin = new Avalonia.Thickness(0, 4, 0, 4);
+                form.Children.Add(panel);
+            }
+            // 底部两枚按钮的上边距按反馈调到 -16。
+            actions.Margin = new Avalonia.Thickness(0, -16, 0, 0);
+            form.Children.Add(actions);
         });
         load.Click += async (_, _) => await Describe();
         load.IsVisible = false;
@@ -602,7 +723,8 @@ internal sealed partial class MainWindow
         load.Margin = new Avalonia.Thickness(8, 0, 0, 0);
         var inputs = Stack(Columns("98,*,Auto", Copy("供应商"), choice, load), fieldPanel);
         inputs.Margin = new Avalonia.Thickness(0, 8);
-        return Stack(Heading("语音服务"), Card(inputs), form);
+        // 去掉“语音服务”标题行：供应商下拉与字段直接作为页面内容，不再独占一行。
+        return Stack(Card(inputs), form);
     }
 
     private static Control FieldRow(string label, Control field, Control? action = null)
@@ -651,6 +773,37 @@ internal sealed partial class MainWindow
         _validated = provider;
         _config = config;
         await _voice.StartAsync(provider, config, _catalog.For("tools").Where(t => Prefs.EnabledTools.Contains(t.Id)).ToArray());
+    }
+
+    private sealed record ModelPage(IReadOnlyList<ModelEntry> Items, string? Next, string Source, DateTimeOffset UpdatedAt);
+
+    private static async Task<ModelPage> FetchModelPage(Plugin provider, JsonObject config,
+        string? cursor, CancellationToken token)
+    {
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(token);
+        budget.CancelAfter(TimeSpan.FromSeconds(30));
+        var ct = budget.Token;
+        await using var peer = await Task.Run(() => PluginPeer.OpenAsync(provider, token: ct), ct);
+        var request = new JsonObject { ["config"] = config.DeepClone() };
+        if (cursor != null) request["cursor"] = cursor;
+        var page = await peer.CallAsync("provider.models.list", request, timeout: 30000, token: ct);
+        ct.ThrowIfCancellationRequested();
+        var items = page["items"]!.AsArray().Select(item =>
+        {
+            var o = item!.AsObject();
+            var pricing = (o["pricing"] as JsonArray ?? new JsonArray()).Select(p => new ModelPrice(
+                p!["channel"]!.GetValue<string>(), p["amount"]!.GetValue<string>(),
+                p["currency"]!.GetValue<string>(), p["unit"]!.GetValue<string>())).ToArray();
+            return new ModelEntry(o["id"]!.GetValue<string>(), o["name"]!.GetValue<string>(),
+                o["toolCalling"]?.GetValue<bool>(), o["recommended"]?.GetValue<bool>() == true,
+                o["notes"]?.GetValue<string>(),
+                (o["requiresConfig"] as JsonArray ?? new JsonArray()).Select(x => x!.GetValue<string>()).ToArray(),
+                pricing);
+        }).ToArray();
+        string source = page["source"]!.GetValue<string>();
+        var updated = DateTimeOffset.Parse(page["updatedAt"]!.GetValue<string>(),
+            System.Globalization.CultureInfo.InvariantCulture);
+        return new ModelPage(items, page["nextCursor"]?.GetValue<string>(), source, updated);
     }
 
     private static async Task FetchVoicePage(Plugin provider, JsonObject config,

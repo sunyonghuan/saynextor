@@ -87,7 +87,7 @@ internal sealed partial class MainWindow
         switch (command)
         {
             case TrayCommand.Show: RestoreWindow(); break;
-            case TrayCommand.Settings: RestoreWindow(); Navigate(5); break;
+            case TrayCommand.Settings: RestoreWindow(); Navigate(PageSettings); break;
             case TrayCommand.Interrupt when CanTrayInterrupt: _ = _voice.InterruptAsync(); break;
             case TrayCommand.Hangup when CanTrayHangup: Hangup(); break;
             case TrayCommand.Exit: RequestExit(); break;

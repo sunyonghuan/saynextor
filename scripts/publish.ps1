@@ -9,13 +9,13 @@ param(
 . "$PSScriptRoot/build-common.ps1"
 $latest = Get-LatestVersion
 $nextVersion = Get-NextVersion
-$short = @{ host='app'; main='app'; saynextor='app'; saynext='app'; a='atom'; b='blink'; m='moss'; n='notes'; c='command' }
+$short = @{ host='app'; main='app'; saynextor='app'; saynext='app'; a='atom'; b='blink'; m='moss'; n='notes'; c='command'; al='aliyun' }
 if ($Help) {
     Write-Host @"
 用法: publish.cmd [-Platform 平台列表] [-Project 项目列表] [-Version x.y.z] [-Aot] [-Help]
   -p, -Platform   默认 all: $($platforms -join ',')
   -j, -Project    默认 all: $($projects.Keys -join ',')
-                  host=app, a=atom, b=blink, m=moss, n=notes, c=command
+                  host=app, a=atom, b=blink, m=moss, n=notes, c=command, al=aliyun
                   分组: animation, provider, tools
   -v, -Version    省略时自动取最高已发布版本（含 csproj 默认版本）补丁号 +1，当前为 $nextVersion；
                   指定时范围 0..65534，写入程序集及插件清单

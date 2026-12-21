@@ -2,6 +2,8 @@
   "id": "command",
   "role": "tools",
   "version": "0.0.1",
+  "displayName": "命令执行",
+  "description": "在宿主进程中执行一条 Shell 命令并返回输出，不做权限限制。",
   "protocolMajor": 1,
   "entrypoints": {
     "win-x64": "win-x64/command.tools.exe",

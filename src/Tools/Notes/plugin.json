@@ -2,6 +2,8 @@
   "id": "notes",
   "role": "tools",
   "version": "0.0.1",
+  "displayName": "文本笔记",
+  "description": "在插件自己的数据目录里写入、追加、读取、删除和列出文本。",
   "protocolMajor": 1,
   "entrypoints": {
     "win-x64": "win-x64/notes.tools.exe",

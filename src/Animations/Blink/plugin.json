@@ -2,6 +2,8 @@
   "id": "blink",
   "role": "animation",
   "version": "0.0.1",
+  "displayName": "小眸 Blink",
+  "description": "浮动动画：眼睛随会话状态眨眼、聆听与说话，说话时在右侧显示字幕胶囊。",
   "protocolMajor": 1,
   "entrypoints": {
     "win-x64": "win-x64/blink.animation.exe",

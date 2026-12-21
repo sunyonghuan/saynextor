@@ -33,6 +33,8 @@ Console.WriteLine("PASS stale response and terminal replay rejected");
 
 LocalSettingsTests.Run();
 
+VoiceDefaultsTests.Run();
+
 BackgroundPolicyTests.Run();
 
 WakeTests.Run();

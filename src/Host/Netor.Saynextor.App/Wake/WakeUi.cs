@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Netor.Saynextor.Core;
 
@@ -12,7 +13,15 @@ internal sealed partial class MainWindow
     private bool _testing;
     private TextBlock? _wakeLabel;
     private Button? _testButton;
+    // 唤醒词测试按钮的动效：点击后变成均衡器并带外扩光环，与概述说话按钮同一套表现。
+    private TalkHalo? _wakeHalo;
+    private readonly ScaleTransform _wakeZoom = new(1, 1);
+    private bool _wakeWasTesting;
+    private bool WakeAnimate() => !_still && IsVisible && WindowState != WindowState.Minimized;
+    private static readonly IBrush WakeInk = new SolidColorBrush(Color.Parse("#19152B"));
     private string _wakeState = "已释放", _testResult = "";
+    // 语音设置页注册：测试结束时回传 (错误, 命中词)，用于输入框着色与 Toast。
+    private Action<string?, string?>? _wakeTestDone;
     private bool Idle => !_closing && _launch == null && _voice.Current.State == "idle";
 
     private string WakeText => _testResult == "" && _wakeState == "已释放"
@@ -26,10 +35,20 @@ internal sealed partial class MainWindow
         if (_wakeLabel != null) _wakeLabel.Text = WakeText;
         if (_testButton != null)
         {
-            var label = _testing ? "停止" : "测试唤醒词";
-            _testButton.Content = Ui.Glyph(_testing ? Ui.Stop : Ui.Mic);
+            var label = _testing ? "停止测试唤醒词" : "测试唤醒词";
+            _testButton.Content = _testing
+                ? new Equalizer(WakeAnimate, 16, WakeInk)
+                : Ui.Glyph(Ui.Mic);
+            _testButton.Background = new SolidColorBrush(Color.Parse(_testing ? "#FF868D" : "#99232838"));
+            _testButton.BorderBrush = new SolidColorBrush(Color.Parse(_testing ? "#FF909C" : "#54CBD2E5"));
             Avalonia.Automation.AutomationProperties.SetName(_testButton, label);
             ToolTip.SetTip(_testButton, label);
+            if (_testing != _wakeWasTesting)
+            {
+                _wakeWasTesting = _testing;
+                if (WakeAnimate()) Pulse(_wakeZoom, 220, .16);
+            }
+            _wakeHalo?.Notify();
         }
         UpdateTray();
     }
@@ -93,6 +112,7 @@ internal sealed partial class MainWindow
         if (test)
         {
             _testResult = (error ?? (hit == null ? "超时未匹配" : "✓ 匹配：" + hit)) + " · ";
+            _wakeTestDone?.Invoke(error, hit);
             Listen();
         }
         else if (error != null) WakeStatus(error);

@@ -17,7 +17,8 @@ internal static class Ui
     internal static readonly SolidColorBrush CanvasColor = Paint("#171A23"), Rail = Paint("#3D12151E"),
         StatusBar = Paint("#471E222E"), Selected = Paint("#CC383251"), Lavender = Paint("#BAA9FF"),
         PanelFill = Paint("#1C202C"), Rule = Paint("#32CBD2E5"), Well = Paint("#99232838"),
-        Ink = Paint("#EEF1FA"), Secondary = Paint("#CBD2E5"), Success = Paint("#81E1CD");
+        Ink = Paint("#EEF1FA"), Secondary = Paint("#CBD2E5"), Success = Paint("#81E1CD"),
+        Subtle = Paint("#8790AC");
 
     private static readonly SolidColorBrush FieldFill = Paint("#AC121620");
     private static readonly SolidColorBrush FieldEdge = Paint("#54CBD2E5");
@@ -32,13 +33,20 @@ internal static class Ui
     internal static readonly CornerRadius Compact = new(3);
 
     internal const string Mic = "M9 5 A3 3 0 0 1 15 5 V12 A3 3 0 0 1 9 12 Z M5 11 V12 A7 7 0 0 0 19 12 V11 M12 19 V22";
+    // 扳手：工具数量；标签：版本号。统一 24 网格描边，随 Glyph 尺寸缩放。
+    internal const string Wrench = "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z";
+    internal const string TagIcon = "M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z M7 7h.01";
     internal const string Stop = "M5 5 H19 V19 H5 Z";
     internal const string Next = "M8 5 L15 12 L8 19";
+    // 导航图标按页索引：概述、语音、工具插件、MCP、动画、统计、设置。
+    internal const int SymbolAnimation = 4;
+    internal const string McpIcon = "M4 12 H9 M15 12 H20 M12 4 V9 M12 15 V20 M9 9 H15 V15 H9 Z";
     internal static readonly string[] Symbols =
     [
         "M3 3 H10 V10 H3 Z M14 3 H21 V10 H14 Z M3 14 H10 V21 H3 Z M14 14 H21 V21 H14 Z",
         Mic,
         "M4 3h6v7H4zM14 4h6v6h-6zM4 14h6v6H4zM14 17h6M17 14v6",
+        McpIcon,
         "M3 10v4M7 6v12M12 2v20M17 7v10M21 10v4",
         "M3 3 V21 H22 M8 16 V10 M13 16 V5 M18 16 V8",
         "M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zM13 15h4v4h-4z"
@@ -155,6 +163,31 @@ internal static class Ui
             resources[control + "BorderBrushPointerOver"] = HoverEdge;
             resources[control + "BorderBrushDisabled"] = Rule;
         }
+        // 开关（待机监听唤醒词）用主题淡紫，避免默认 Fluent 蓝色与整页不搭。
+        resources["ToggleSwitchFillOn"] = Paint("#AC98FF");
+        resources["ToggleSwitchFillOnPointerOver"] = Paint("#C7BDFF");
+        resources["ToggleSwitchFillOnPressed"] = Paint("#8E79E8");
+        resources["ToggleSwitchFillOnDisabled"] = DisabledFill;
+        resources["ToggleSwitchStrokeOn"] = Paint("#C7BDFF");
+        resources["ToggleSwitchStrokeOnPointerOver"] = Paint("#DDD4FF");
+        resources["ToggleSwitchStrokeOnPressed"] = Paint("#A38FEF");
+        resources["ToggleSwitchStrokeOnDisabled"] = Rule;
+        resources["ToggleSwitchFillOff"] = Well;
+        resources["ToggleSwitchFillOffPointerOver"] = HoverFill;
+        resources["ToggleSwitchFillOffPressed"] = ActiveFill;
+        resources["ToggleSwitchFillOffDisabled"] = DisabledFill;
+        resources["ToggleSwitchStrokeOff"] = FieldEdge;
+        resources["ToggleSwitchStrokeOffPointerOver"] = HoverEdge;
+        resources["ToggleSwitchStrokeOffPressed"] = Lavender;
+        resources["ToggleSwitchStrokeOffDisabled"] = Rule;
+        resources["ToggleSwitchKnobFillOn"] = Paint("#19152B");
+        resources["ToggleSwitchKnobFillOnPointerOver"] = Paint("#19152B");
+        resources["ToggleSwitchKnobFillOnPressed"] = Paint("#19152B");
+        resources["ToggleSwitchKnobFillOnDisabled"] = Secondary;
+        resources["ToggleSwitchKnobFillOff"] = Secondary;
+        resources["ToggleSwitchKnobFillOffPointerOver"] = Ink;
+        resources["ToggleSwitchKnobFillOffPressed"] = Ink;
+        resources["ToggleSwitchKnobFillOffDisabled"] = Secondary;
         resources["TextControlPlaceholderOpacity"] = 1d;
         resources["TextControlPlaceholderForeground"] = Secondary;
         resources["ComboBoxPlaceHolderForeground"] = Secondary;

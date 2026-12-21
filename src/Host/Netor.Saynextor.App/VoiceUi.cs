@@ -127,9 +127,10 @@ internal sealed partial class MainWindow
         if (last.State != _snapshot.State || last.Connection != _snapshot.Connection || last.Note != _snapshot.Note)
         {
             UpdateTray();
-            if (_page <= 3) Navigate(_page);
+            if (_page is PageOverview or PageProvider or PageTools or PageAnimation) Navigate(_page);
             // A finished session lands in usage.jsonl; let the today view pick it up immediately.
-            else if (_page == 4 && last.State != "idle" && _snapshot.State == "idle") Navigate(_page);
+            else if (_page == PageUsage && last.State != "idle" && _snapshot.State == "idle") Navigate(_page);
+            if (last.State != "idle" && _snapshot.State == "idle") _toolCounts.Clear();
         }
         else UpdateLevel();
     }

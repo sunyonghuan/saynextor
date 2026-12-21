@@ -217,7 +217,7 @@ public sealed partial class PluginPeer
         {
             if (kind != "command" || name != "plugin.hello" || sid != null) throw new InvalidDataException();
             CheckIdentity(body, true);
-            Reply(frame, new() { ["instanceId"] = InstanceId, ["protocolMajor"] = 1, ["protocolMinor"] = ProtocolMinor, ["capabilities"] = NeedsSnapshot ? new JsonArray("events.initialSnapshot") : new JsonArray() });
+            Reply(frame, new() { ["instanceId"] = InstanceId, ["protocolMajor"] = 1, ["protocolMinor"] = ProtocolMinor, ["capabilities"] = AckCapabilities() });
             ready.TrySetResult();
             return;
         }

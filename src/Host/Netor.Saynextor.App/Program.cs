@@ -8,6 +8,7 @@ public sealed class DesktopApp : Application
     [STAThread]
     public static int Main(string[] args)
     {
+        Environment.SetEnvironmentVariable("SAYNEXTOR_DATA_ROOT", AppContext.BaseDirectory);
         AppDomain.CurrentDomain.UnhandledException += StartupCrash.Record;
         Avalonia.Threading.Dispatcher.UIThread.UnhandledException += StartupCrash.RecordDispatcher;
         AppDomain.CurrentDomain.ProcessExit += (_, _) => StartupCrash.Note("process-exit");

@@ -1,0 +1,16 @@
+{
+  "id": "aliyun",
+  "role": "provider",
+  "version": "0.0.1",
+  "displayName": "阿里云百炼实时语音",
+  "description": "语音供应商：连接阿里云百炼 Qwen-Omni-Realtime 实时语音服务，负责采集、播放与工具调用。",
+  "protocolMajor": 1,
+  "entrypoints": {
+    "win-x64": "win-x64/aliyun.provider.exe",
+    "win-arm64": "win-arm64/aliyun.provider.exe",
+    "linux-x64": "linux-x64/aliyun.provider",
+    "linux-arm64": "linux-arm64/aliyun.provider",
+    "osx-x64": "osx-x64/aliyun.provider",
+    "osx-arm64": "osx-arm64/aliyun.provider"
+  }
+}

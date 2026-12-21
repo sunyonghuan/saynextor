@@ -2,6 +2,8 @@
   "id": "mcp",
   "role": "tools",
   "version": "0.0.1",
+  "displayName": "MCP 工具",
+  "description": "连接已配置的 MCP 服务，把它们的工具提供给助理使用。",
   "protocolMajor": 1,
   "entrypoints": {
     "win-x64": "win-x64/mcp.tools.exe",

@@ -3,7 +3,11 @@ using System.Text.Json;
 
 namespace Netor.Saynextor.PluginRuntime;
 
-public sealed record Plugin(string Role, string Id, string Version, string EntryPath);
+public sealed record Plugin(string Role, string Id, string Version, string EntryPath,
+    string Description = "", string DisplayName = "")
+{
+    public string Name => string.IsNullOrWhiteSpace(DisplayName) ? Id : DisplayName;
+}
 
 public sealed class PluginCatalog
 {
@@ -93,6 +97,19 @@ public sealed class PluginCatalog
             ? !path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
             : (File.GetUnixFileMode(path) & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) == 0))
             throw new InvalidDataException("入口不是可执行文件");
-        return new Plugin(role, id, version, path);
+        string? description = null, displayName = null;
+        if (json.TryGetProperty("description", out var descProp))
+        {
+            if (descProp.ValueKind != JsonValueKind.String || descProp.GetString() is not { Length: <= 1000 } d || string.IsNullOrWhiteSpace(d))
+                throw new InvalidDataException("清单 description 无效");
+            description = d.Trim();
+        }
+        if (json.TryGetProperty("displayName", out var nameProp))
+        {
+            if (nameProp.ValueKind != JsonValueKind.String || nameProp.GetString() is not { Length: <= 60 } n || string.IsNullOrWhiteSpace(n))
+                throw new InvalidDataException("清单 displayName 无效");
+            displayName = n.Trim();
+        }
+        return new Plugin(role, id, version, path, description ?? "", displayName ?? "");
     }
 }

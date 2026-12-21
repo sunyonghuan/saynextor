@@ -151,6 +151,17 @@ public sealed partial class PluginPeer : IAsyncDisposable
 
     public bool NeedsSnapshot => Manifest.Role == "animation" && ProtocolMinor >= 1 &&
         capabilities.Any(n => n?.GetValue<string>() == "events.initialSnapshot");
+    public bool HasModelsList => ProtocolMinor >= 1 &&
+        capabilities.Any(n => n?.GetValue<string>() == "models.list");
+
+    // The hello reply echoes only the capabilities this host actually implements.
+    private JsonArray AckCapabilities()
+    {
+        var ack = new JsonArray();
+        if (NeedsSnapshot) ack.Add((JsonNode)JsonValue.Create("events.initialSnapshot"));
+        if (HasModelsList) ack.Add((JsonNode)JsonValue.Create("models.list"));
+        return ack;
+    }
     public int ProtocolMinor { get; private set; }
     private int advertisedMinor;
 

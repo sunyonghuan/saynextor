@@ -8,7 +8,21 @@ using Netor.Saynextor.Tools.Mcp;
 if (args.Length == 0)
     return await RunWorkerAsync();
 
-var store = new McpConfigStore(AppContext.BaseDirectory);
+// CLI 模式下 stdout/stderr 固定用 UTF-8：宿主没有控制台时，子进程默认按系统 ANSI 代码页输出，
+// 中文会变成乱码。这里直接换掉标准输出/错误的写入器，不改控制台代码页。
+var cliUtf8 = new UTF8Encoding(false);
+Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), cliUtf8) { AutoFlush = true });
+Console.SetError(new StreamWriter(Console.OpenStandardError(), cliUtf8) { AutoFlush = true });
+
+if (args.Length == 1 && args[0] is "help" or "--help" or "-h")
+{
+    Console.Write(McpHelp.Text);
+    return 0;
+}
+
+var dataRoot = McpPaths.ResolveDataRoot();
+McpConfigStore.MigrateLegacy(Path.Combine(AppContext.BaseDirectory, "data", "mcp"), dataRoot);
+var store = new McpConfigStore(dataRoot);
 try
 {
     switch (args[0])
@@ -20,21 +34,76 @@ try
             foreach (var diagnostic in store.LastLoadDiagnostics) Console.WriteLine($"diagnostic\t{diagnostic.ErrorCode}");
             return 0;
         }
+        case "show" when args.Length == 2:
+        {
+            var config = store.LoadAll().FirstOrDefault(c => string.Equals(c.Id, args[1], StringComparison.Ordinal));
+            if (config is null) { Console.Error.WriteLine("not_found"); return 1; }
+            Console.WriteLine(JsonSerializer.Serialize(config, McpConfigJson.Default.McpConfig));
+            return 0;
+        }
         case "add" when args.Length == 2:
         {
-            var config = JsonSerializer.Deserialize(File.ReadAllText(args[1]), McpConfigJson.Default.McpConfig)?.Normalize();
+            var config = JsonSerializer.Deserialize(ReadJsonArgument(args[1]), McpConfigJson.Default.McpConfig)?.Normalize();
             if (config is null || McpConfigValidator.Validate(config).Count != 0)
             { Console.Error.WriteLine("invalid_config"); return 2; }
             store.Write(config); Console.WriteLine("added"); return 0;
         }
-        case "remove" when args.Length == 2:
-            if (store.Delete(args[1])) { Console.WriteLine("removed"); return 0; }
-            Console.Error.WriteLine("not_found"); return 1;
+        case "remove" when args.Length >= 2:
+        {
+            bool missing = false;
+            foreach (var id in args.Skip(1))
+                if (!store.Delete(id)) missing = true;
+            if (missing) { Console.Error.WriteLine("not_found"); return 1; }
+            Console.WriteLine("removed"); return 0;
+        }
+        case "test" when args.Length == 2 || (args.Length == 4 && args[2] == "--timeout"):
+        {
+            int seconds = 20;
+            if (args.Length == 4 && (!int.TryParse(args[3], out seconds) || seconds is < 1 or > 120))
+            { Console.Error.WriteLine("invalid_timeout"); return 2; }
+            McpConfig? input;
+            try { input = JsonSerializer.Deserialize(ReadJsonArgument(args[1]), McpConfigJson.Default.McpConfig)?.Normalize(); }
+            catch (JsonException) { Console.Error.WriteLine("invalid_json"); return 2; }
+            if (input is null || McpConfigValidator.Validate(input).Count != 0)
+            { Console.Error.WriteLine("invalid_config"); return 2; }
+            // Test never depends on the Enabled flag and never touches the stored configuration.
+            var candidate = new McpConfig
+            {
+                Version = input.Version, Id = input.Id, DisplayName = input.DisplayName, Enabled = true,
+                Transport = input.Transport, Command = input.Command, Url = input.Url,
+                Authorization = input.Authorization, Arguments = input.Arguments,
+                WorkingDirectory = input.WorkingDirectory, Environment = input.Environment
+            };
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
+            try
+            {
+                var handle = await McpServerManager.PrepareServerAsync(candidate, deadline.Token);
+                int tools = handle.Catalog.Items.Count;
+                handle.Dispose();
+                Console.WriteLine($"{{\"ok\":true,\"tools\":{tools}}}");
+                return 0;
+            }
+            catch (OperationCanceledException)
+            {
+                Console.WriteLine("{\"ok\":false,\"code\":\"timeout\"}");
+                return 1;
+            }
+            catch (InvalidDataException ex) when (ex.Message == "duplicate_tool_name")
+            {
+                Console.WriteLine("{\"ok\":false,\"code\":\"duplicate_tool_name\"}");
+                return 1;
+            }
+            catch (Exception)
+            {
+                Console.WriteLine("{\"ok\":false,\"code\":\"start_failed\"}");
+                return 1;
+            }
+        }
         case "reload" when args.Length == 1:
         {
             // The pipe name is derived from the provider data root, so the running
             // worker and this CLI must agree on the same directory.
-            var response = await McpReloadPipeClient.ReloadAsync(AppContext.BaseDirectory);
+            var response = await McpReloadPipeClient.ReloadAsync(dataRoot);
             if (response.Code == "provider_not_running")
             {
                 Console.Error.WriteLine("provider_not_running"); return 3;
@@ -46,7 +115,8 @@ try
             Console.WriteLine("reload_accepted"); return 0;
         }
         default:
-            Console.Error.WriteLine("usage: mcp list | mcp add <jsonFile> | mcp remove <id> | mcp reload"); return 2;
+            Console.Error.WriteLine("usage: mcp list | mcp show <id> | mcp add <jsonFile|-> | mcp remove <id>... | mcp test <jsonFile|-> [--timeout <seconds>] | mcp reload | mcp help");
+            return 2;
     }
 }
 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or NotSupportedException)
@@ -59,8 +129,17 @@ catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or J
     return 1;
 }
 
+static string ReadJsonArgument(string argument)
+{
+    if (argument != "-") return File.ReadAllText(argument);
+    using var reader = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false), detectEncodingFromByteOrderMarks: false);
+    return reader.ReadToEnd();
+}
+
 static async Task<int> RunWorkerAsync()
 {
+    var root = McpPaths.ResolveDataRoot();
+    McpConfigStore.MigrateLegacy(Path.Combine(AppContext.BaseDirectory, "data", "mcp"), root);
     using var lifetime = new CancellationTokenSource();
     McpReloadCoordinator? coordinator = null;
     McpReloadPipeServer? pipe = null;
@@ -161,15 +240,15 @@ static async Task<int> RunWorkerAsync()
             !payload.ContainsKey("instanceId") || !payload.ContainsKey("protocolMajor") ||
             !payload.ContainsKey("protocolMinor") || !payload.ContainsKey("capabilities")) return 1;
 
-        coordinator = new McpReloadCoordinator(new McpConfigStore(AppContext.BaseDirectory),
+        coordinator = new McpReloadCoordinator(new McpConfigStore(root),
             McpServerManager.PrepareServerAsync, PublishCatalog, ReportDiagnostic);
-        watcher = McpConfigWatcher.Start(Path.Combine(AppContext.BaseDirectory, "data", "mcp"), async (_, token) =>
+        watcher = McpConfigWatcher.Start(Path.Combine(root, "data", "mcp"), async (_, token) =>
         {
             await coordinator.ReloadConfigAsync(token);
             await coordinator.ApplyAsync(token);
         }, lifetime.Token);
         if (OperatingSystem.IsWindows())
-            pipe = await McpReloadPipeServer.StartAsync(AppContext.BaseDirectory, async token =>
+            pipe = await McpReloadPipeServer.StartAsync(root, async token =>
             {
                 await coordinator.ReloadConfigAsync(token);
                 return await coordinator.ApplyAsync(token);

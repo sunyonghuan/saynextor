@@ -14,7 +14,9 @@ MCP Provider 负责：
 - 将参数、结果、错误、超时和取消在两套协议之间转换；
 - 隔离单个 MCP Server 的故障。
 
-不在本阶段实现：UI 管理页面、语音侧的管理工具、额外权限审批、调用策略、任务调度器、结果缓存、工具内容缓存和主程序侧 MCP 代码。
+不在本阶段实现：语音侧的管理工具、额外权限审批、调用策略、任务调度器、结果缓存、工具内容缓存和主程序侧 MCP 协议代码。
+
+> 2026-12-22 更新：宿主已新增「MCP 设置」页面（一级导航，仅在 mcp 工具已安装且启用时显示）。宿主仍不读写 MCP 配置文件、不实现 MCP 协议，只通过 `mcp.tools` 的 CLI（`list`/`show`/`add`/`remove`/`test`）管理配置并展示结果。
 
 ## 2. 调用原则
 
@@ -30,11 +32,13 @@ MCP Provider 只对单个 MCP Server 的底层连接执行协议所需的串行�
 
 ## 3. 配置与管理
 
-配置统一保存到 MCP Tools 插件的 `AppContext.BaseDirectory/data` 目录，并建立 MCP 专属目录：
+配置保存在配置根下的 `data/mcp/`。配置根优先取环境变量 `SAYNEXTOR_DATA_ROOT`，其次按标准布局 `<host>/plugins/<id>/<rid>/` 推导出的宿主目录，最后回退到 `AppContext.BaseDirectory`。宿主启动时设置 `SAYNEXTOR_DATA_ROOT=宿主目录`，worker 与 CLI 继承同一变量，因此发布版与调试版的配置都在宿主目录 `data/mcp/`，不随插件包更新丢失：
 
 ```text
-AppContext.BaseDirectory/data/mcp/
+<root>/data/mcp/
 ```
+
+旧版本写在插件目录 `data/mcp/` 的配置，在 worker 或 CLI 启动时自动迁移到 `<root>/data/mcp/`（目标已存在则不覆盖）。
 
 MCP Provider 支持保存多个 MCP 配置。每个 MCP 使用一个独立配置文件，文件名使用稳定的 `serverId`，例如：
 
@@ -59,7 +63,7 @@ AppContext.BaseDirectory/data/mcp/filesystem.json
 }
 ```
 
-CLI 负责配置管理：添加、修改、删除、列出、测试和触发重载。CLI 不是现有 Host UI 的一部分；本功能使用同一 `mcp.tools.exe` 的 CLI 管理命令模式；CLI 参数模式不启动 Tools RPC，直接复用相同配置存储代码和 `AppContext.BaseDirectory/data/mcp` 路径。添加多个 MCP 时生成多个独立文件；修改和删除只影响对应 `serverId` 的文件。MCP Provider 不提供配置编辑工具，不让语音模型修改 MCP 配置。
+CLI 负责配置管理：添加、修改、删除、列出、测试和触发重载。CLI 是同一 `mcp.tools.exe` 的配置管理命令模式；宿主「MCP 设置」页也调用它（`list`/`show`/`add`/`remove`/`test`），宿主本身不读写配置文件；CLI 参数模式不启动 Tools RPC，直接复用相同配置存储代码和 `AppContext.BaseDirectory/data/mcp` 路径。添加多个 MCP 时生成多个独立文件；修改和删除只影响对应 `serverId` 的文件。MCP Provider 不提供配置编辑工具，不让语音模型修改 MCP 配置。
 
 配置校验要求：
 

@@ -240,6 +240,9 @@ internal sealed partial class Program
                 case "provider.voices.list":
                     _ = ListVoices(r, Config(p));
                     return;
+                case "provider.models.list":
+                    _ = ListModels(r, Config(p));
+                    return;
                 case "provider.voices.preview":
                     throw new Fault("unsupported_method");
                 default: throw new Fault("unsupported_method");

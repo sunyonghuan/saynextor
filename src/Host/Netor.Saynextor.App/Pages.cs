@@ -1,9 +1,10 @@
-﻿using Avalonia;
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Animation;
+using Netor.Saynextor.PluginRuntime;
 using static Netor.Saynextor.App.Ui;
 
 namespace Netor.Saynextor.App;
@@ -68,7 +69,7 @@ internal sealed partial class MainWindow
         brand.LetterSpacing = -1;
         brand.VerticalAlignment = VerticalAlignment.Center;
         brand.LineHeight = brand.FontSize * 1.45;
-        var slogan = Copy("预见未来的人", 12, Muted);
+        var slogan = Copy("预言未来的人", 12, Muted);
         slogan.LetterSpacing = 4;
         slogan.Margin = new Thickness(0, 7, 0, 28);
         slogan.Foreground = new SolidColorBrush(Color.Parse("#C6C2E7"));
@@ -91,7 +92,7 @@ internal sealed partial class MainWindow
         hero.Children.Add(identity);
         void ResizeHero()
         {
-            hero.Height = Math.Clamp(Math.Min(ClientSize.Height - 312, ClientSize.Width * .44), 200, 510);
+            hero.Height = Math.Clamp(Math.Min(ClientSize.Height - 374, ClientSize.Width * .44), 150, 510);
             identity.Margin = new Thickness(Math.Max(0, ClientSize.Width - 184) * .04,0,0,0);
             brand.FontSize = Math.Clamp((ClientSize.Width - 2) * .043,24,38);
             brand.LineHeight = brand.FontSize * 1.45;
@@ -102,49 +103,6 @@ internal sealed partial class MainWindow
         hero.DetachedFromVisualTree += (_, _) => SizeChanged -= Resize;
         void Resize(object? sender, SizeChangedEventArgs e) => ResizeHero();
 
-        Control ToolCounts(int plugins)
-        {
-            const string plug = "M9 7 V3 M15 7 V3 M7 7 H17 V11 A5 5 0 0 1 7 11 Z M12 16 V21";
-            var count = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,Auto,Auto,Auto") };
-            var items = new Control[] { Glyph(plug, 16, Lavender), Copy(plugins.ToString(), 13),
-                Glyph(Symbols[2], 16, Lavender), Copy("1", 13) };
-            for (int i = 0; i < items.Length; i++)
-            {
-                items[i].VerticalAlignment = VerticalAlignment.Center;
-                items[i].Margin = new Thickness(i % 2 == 0 ? (i == 0 ? 0 : 14) : 4, 0, 0, 0);
-                Grid.SetColumn(items[i], i);
-                count.Children.Add(items[i]);
-            }
-            return count;
-        }
-
-        Border Metric(string label, string detail, string state, int page)
-        {
-            var text = Copy(detail, 12, Muted);
-            text.TextWrapping = TextWrapping.NoWrap;
-            text.TextTrimming = TextTrimming.CharacterEllipsis;
-            text.Margin = new Thickness(0, 0, 8, 0);
-            ToolTip.SetTip(text, detail);
-            return MetricControl(label, text, detail, state, page);
-        }
-
-        Border MetricControl(string label, Control detail, string accessible, string state, int page)
-        {
-            var icon = Glyph(page == 5 ? "M2 12h6l3-9 4 18 2-9h5" : Symbols[page], 16, Lavender);
-            icon.VerticalAlignment = VerticalAlignment.Center;
-            icon.HorizontalAlignment = HorizontalAlignment.Left;
-            var name = Copy(label);
-            name.FontWeight = FontWeight.Bold;
-            var value = detail;
-            value.VerticalAlignment = VerticalAlignment.Center;
-            value.Margin = new Thickness(0, 0, 8, 0);
-            ToolTip.SetTip(value, accessible);
-            AutomationProperties.SetName(value, accessible);
-            var row = Columns("28,92,*,Auto,36", icon, name, value,
-                Copy(state, 13, Mint), IconAction(Next, "进入" + Titles[page], () => Navigate(page)));
-            row.Children[^1].HorizontalAlignment = HorizontalAlignment.Right;
-            return new Border { MinHeight = 44, Padding = new Thickness(4, 8), Child = row };
-        }
         var tools = _catalog.For("tools").ToArray();
         var enabled = tools.Count(p => Prefs.EnabledTools.Contains(p.Id));
         var heading = Heading("系统状态");
@@ -160,11 +118,7 @@ internal sealed partial class MainWindow
         };
         var section = Columns("Auto,*", heading, rule);
         section.Margin = new Thickness(0, 4, 0, 0);
-        return Stack(hero, section, Card(
-            Metric("语音供应商", Selection("provider", Prefs.ProviderId) + (Prefs.ProviderId is string id && Prefs.Voice.TryGetValue(id, out var voice) ? " · " + voice.DisplayVoice : ""), ConnectionLabel, 1),
-            Metric("动画界面", Selection("animation", Prefs.AnimationId), Prefs.AnimationId == null ? "内置" : "已选择", 3),
-            Metric("麦克风", "系统默认", idle ? (Prefs.Standby ? "待机已启用" : "已释放") : StateLabel, 5),
-            MetricControl("工具总数", ToolCounts(enabled), $"已启用插件 {enabled} 个，内置工具 1 个", enabled == 0 ? "1 个工具" : "通话时加载", 2)));
+        return Stack(hero, section, SystemStatus(idle, enabled, tools.Length), TodayStrip());
     }
 
     private static string AnimationName(string id) => id switch
@@ -211,6 +165,30 @@ internal sealed partial class MainWindow
             change(i == 0 ? null : i <= plugins.Length ? plugins[i - 1].Id : current));
     }
 
+    // 开关样式（用于“待机时监听唤醒词”）：比复选框更直接地表达开/关两态，文字说明放进悬停提示。
+    private ToggleSwitch Switch(string label, bool value, Action<bool> change)
+    {
+        var toggle = new ToggleSwitch
+        {
+            IsChecked = value, MinWidth = 0, MinHeight = 0, Padding = default,
+            OnContent = null, OffContent = null, FontSize = 12,
+            // 固定宽度并贴右：Fluent 模板在开关右侧还给内容列留了空位，不固定宽度会多出一截空白。
+            Width = 40, HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            // 不写死高度：Fluent 的开关轨道比 24 高，写死会把下半截裁掉。
+        };
+        AutomationProperties.SetName(toggle, label);
+        ToolTip.SetTip(toggle, label);
+        ToolTip.SetShowDelay(toggle, 300);
+        toggle.PropertyChanged += (_, e) =>
+        {
+            if (e.Property.Name != nameof(toggle.IsChecked)) return;
+            change(toggle.IsChecked == true);
+            Save();
+        };
+        return toggle;
+    }
+
     private CheckBox Toggle(string label, bool value, Action<bool> change)
     {
         var toggle = new CheckBox { MinWidth = 0, MinHeight = 0, Height = 28, Padding = default, IsChecked = value, HorizontalAlignment = HorizontalAlignment.Right };
@@ -224,12 +202,101 @@ internal sealed partial class MainWindow
         return toggle;
     }
 
-    private static StackPanel StackDescription(string title, string hint)
+    // Plugin row: display name (fallback id), description in small muted text,
+    // then version and the plugin's own tool count.
+    private StackPanel PluginSummary(Plugin p)
     {
-        var result = Stack(Copy(title), Copy(hint, 12, Muted));
-        result.Spacing = 0;
+        var result = Stack(Copy(p.Name), Describe(string.IsNullOrWhiteSpace(p.Description) ? "未提供简介" : p.Description));
+        var meta = Across(MetaItem(TagIcon, p.Version, "版本 " + p.Version), MetaItem(Wrench, ToolCountHint(p.Id), ToolCountTip(p.Id)));
+        meta.Spacing = 12;
+        meta.Margin = new Thickness(0, 4, 0, 0);
+        result.Children.Add(meta);
+        result.Spacing = 3;
         result.VerticalAlignment = VerticalAlignment.Center;
         return result;
+    }
+
+    // 列表行的悬停走马灯边框（工具插件、动画表现、MCP 设置共用）。
+    private Control HoverRow(Control child)
+    {
+        // 透明底让整行（含内边距）都能命中指针，悬停走马灯才不会只在外层文字处响应。
+        if (child is Border { Background: null } border) border.Background = Brushes.Transparent;
+        return new MarqueeRow(() => _still, child);
+    }
+
+    // 列表里的说明文字：比主标题小两号，用蓝灰次级色与主题的淡金/淡紫区分，行间留出呼吸空间。
+    internal static TextBlock Describe(string text)
+    {
+        var block = Copy(text, 11.5, Muted);
+        block.Foreground = Subtle;
+        block.Margin = new Thickness(0, 0, 0, 0);
+        return block;
+    }
+
+    // 图标 + 数值：图标承担语义（标签=版本、扳手=工具数），不写“版本”“工具”字样。
+    private static Control MetaItem(string icon, string text, string tip)
+    {
+        var glyph = Glyph(icon, 12, Secondary);
+        glyph.VerticalAlignment = VerticalAlignment.Center;
+        var row = Across(glyph, Copy(text, 12, Muted));
+        row.Spacing = 4;
+        row.VerticalAlignment = VerticalAlignment.Center;
+        ToolTip.SetTip(row, tip);
+        AutomationProperties.SetName(row, tip);
+        return row;
+    }
+
+    private static StackPanel StackDescription(string title, string hint)
+    {
+        var result = Stack(Copy(title), Describe(hint));
+        result.Spacing = 3;
+        result.VerticalAlignment = VerticalAlignment.Center;
+        return result;
+    }
+
+    // Per-plugin tool counts from a short-lived handshake probe; null = unknown.
+    // Keeps the Tools page honest: no count is invented before the plugin reports.
+    private readonly Dictionary<string, (int? Count, long At)> _toolCounts = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _toolCountPending = new(StringComparer.Ordinal);
+    private const long ToolCountFreshMs = 15000;
+
+    // 数值文本：探测中 … ；未知 ? ；成功为数字。语义由扳手图标承担，文字只给值。
+    private string ToolCountHint(string id)
+    {
+        if (_toolCountPending.Contains(id)) return "…";
+        if (!_toolCounts.TryGetValue(id, out var entry)) return "?";
+        return entry.Count is int n ? n.ToString() : "?";
+    }
+
+    private string ToolCountTip(string id)
+    {
+        if (_toolCountPending.Contains(id)) return "正在获取工具数…";
+        if (!_toolCounts.TryGetValue(id, out var entry)) return "工具数未知";
+        return entry.Count is int n ? $"该插件提供 {n} 个工具" : "工具数未知";
+    }
+
+    private void ProbeToolCounts(Plugin[] tools)
+    {
+        // Probing starts the plugin process; never during an active session.
+        if (_snapshot.State != "idle") return;
+        long now = Environment.TickCount64;
+        foreach (var p in tools)
+        {
+            if (_toolCounts.TryGetValue(p.Id, out var cached) && now - cached.At < ToolCountFreshMs) continue;
+            if (!_toolCountPending.Add(p.Id)) continue;
+            var id = p.Id;
+            _ = Task.Run(async () =>
+            {
+                int? n = await ToolProbe.CountAsync(p, _window.Token);
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    _toolCountPending.Remove(id);
+                    if (_closing) return;
+                    _toolCounts[id] = (n, Environment.TickCount64);
+                    if (_page == PageTools) Navigate(PageTools);
+                });
+            });
+        }
     }
 
     private Control Tools()
@@ -245,19 +312,22 @@ internal sealed partial class MainWindow
         hang.RenderTransformOrigin = new RelativePoint(.5, .5, RelativeUnit.Relative);
         if (hang.IsEnabled)
             hang.Click += (_, _) => { if (!_still && IsVisible) Pulse(hangZoom, 220, .16); };
-        var rows = _catalog.For("tools").Select(p => new Border
+        var plugins = _catalog.For("tools").ToArray();
+        ProbeToolCounts(plugins);
+        var rows = plugins.Select(p => HoverRow(new Border
         {
-            MinHeight = 44,
-            Child = Columns("*,Auto", StackDescription(p.Id, "版本 " + p.Version),
+            MinHeight = 58, Padding = new Thickness(6, 6),
+            Child = Columns("*,Auto", PluginSummary(p),
             Toggle("启用 " + p.Id, Prefs.EnabledTools.Contains(p.Id), enabled =>
             {
                 if (enabled) Prefs.EnabledTools.Add(p.Id);
                 else Prefs.EnabledTools.Remove(p.Id);
                 _voice.EnableTool(p, enabled);
+                if (p.Id == "mcp") { RefreshMcpNavigation(); if (_page == PageMcp && !McpAvailable) Navigate(PageTools); }
             }))
-        }).ToArray();
+        })).ToArray();
         return Stack(Copy("启用后，助理可以直接调用插件提供的工具。", 12, Muted), Heading("主程序内置"),
-            Card(new Border { Height = 44, Child = Columns("*,60,28", StackDescription("挂断当前会话", "结束通话并释放麦克风"), Copy("默认提供"), hang) }),
+            Card(HoverRow(new Border { MinHeight = 58, Padding = new Thickness(6, 6), Child = Columns("*,60,28", StackDescription("挂断当前会话", "结束通话并释放麦克风"), Copy("默认提供"), hang) })),
             Heading($"工具插件 · 已启用 {_catalog.For("tools").Count(p => Prefs.EnabledTools.Contains(p.Id))} / {rows.Length}"), rows.Length == 0 ? Card(Line("暂无插件", Copy("安装兼容工具插件后重启刷新。", 12, Muted))) : Card(rows));
     }
 
@@ -278,36 +348,69 @@ internal sealed partial class MainWindow
         caption.FontWeight = FontWeight.Bold;
         void RenderCaption() => caption.Text = $"{label} · {(_previewTalk ? "说话预览" : "待机")}";
         RenderCaption();
-        Button? demo = null;
+        Control? demo = null;
         if (AnimationPreview.Supports(selected))
         {
-            demo = IconAction(Mic, "播放说话预览", () =>
+            // 与概述的语音按钮同一套动效：麦克风 ↔ 动态均衡器、底色平滑过渡、
+            // 切换时轻弹一下并带外扩光环。预览只演示说话状态，不接触麦克风或会话。
+            bool AnimateTalk() => !_still && IsVisible && WindowState != WindowState.Minimized;
+            var halo = new TalkHalo(() => _previewTalk, AnimateTalk);
+            var demoInk = new SolidColorBrush(Color.Parse("#19152B"));
+            var demoButton = IconAction(Mic, "播放说话预览");
+            var demoZoom = new ScaleTransform(1, 1);
+            demoButton.RenderTransform = demoZoom;
+            demoButton.RenderTransformOrigin = new RelativePoint(.5, .5, RelativeUnit.Relative);
+            demoButton.Transitions = new Transitions
+            {
+                new BrushTransition { Property = Button.BackgroundProperty, Duration = TimeSpan.FromMilliseconds(240) },
+                new BrushTransition { Property = Button.BorderBrushProperty, Duration = TimeSpan.FromMilliseconds(240) }
+            };
+            bool demoWasIdle = true;
+            void RenderDemo()
+            {
+                bool on = _previewTalk;
+                string tip = on ? "停止说话预览" : "播放说话预览";
+                demoButton.Background = new SolidColorBrush(Color.Parse(on ? "#FF868D" : "#AC98FF"));
+                demoButton.BorderBrush = new SolidColorBrush(Color.Parse(on ? "#FF909C" : "#C7BDFF"));
+                demoButton.Content = on ? new Equalizer(AnimateTalk, 16, demoInk) : Glyph(Mic, 16, demoInk);
+                AutomationProperties.SetName(demoButton, tip);
+                ToolTip.SetTip(demoButton, tip);
+                if (on != demoWasIdle)
+                {
+                    demoWasIdle = on;
+                    if (AnimateTalk()) Pulse(demoZoom, 220, .16);
+                }
+            }
+            RenderDemo();
+            halo.Notify();
+            demoButton.Click += (_, _) =>
             {
                 _previewTalk = !_previewTalk;
                 RenderCaption();
-                string tip = _previewTalk ? "停止说话预览" : "播放说话预览";
-                demo!.Content = Glyph(_previewTalk ? "M7 7 H17 V17 H7 Z" : Mic, 16, Ink);
-                demo.Background = _previewTalk ? Selected : Well;
-                AutomationProperties.SetName(demo, tip);
-                ToolTip.SetTip(demo, tip);
-            });
+                RenderDemo();
+                halo.Notify();
+            };
+            var demoSlot = new Grid { Width = 28, Height = 28, VerticalAlignment = VerticalAlignment.Center };
+            demoSlot.Children.Add(halo);
+            demoSlot.Children.Add(demoButton);
+            demo = demoSlot;
         }
         var installed = _catalog.For("animation").ToArray();
         var rows = new List<Control>();
         void Add(string? id, string name)
         {
             bool active = Prefs.AnimationId == id;
-            var action = IconAction(active ? "M4 12 L10 18 L20 6" : Symbols[3],
+            var action = IconAction(active ? "M4 12 L10 18 L20 6" : Symbols[SymbolAnimation],
                 (active ? "正在使用 " : "切换到 ") + name, () =>
                 {
                     if (Prefs.AnimationId == id) return;
                     Prefs.AnimationId = id;
                     SelectAnimation(id);
                     Save();
-                    Navigate(3);
+                    Navigate(PageAnimation);
                 });
             if (active) action.Background = Selected;
-            rows.Add(new Border { MinHeight = 38, Child = Columns("*,28", Copy(name), action) });
+            rows.Add(HoverRow(new Border { MinHeight = 46, Padding = new Thickness(6, 4), Child = Columns("*,28", Copy(name), action) }));
         }
         Add(null, "内置 · 玻璃原子");
         foreach (var plugin in installed)
@@ -323,92 +426,17 @@ internal sealed partial class MainWindow
 
     private Control Settings()
     {
-        var standby = Toggle("待机监听", Prefs.Standby, enabled =>
-        {
-            Prefs.Standby = Prefs.WakeConsent = enabled;
-            _testResult = "";
-            Listen();
-        });
         var reduce = new CheckBox { MinHeight = 0, Height = 28, Content = "减少动态效果", IsChecked = Prefs.PauseMotion };
         reduce.Click += (_, _) => { Prefs.PauseMotion = reduce.IsChecked == true; Save(); };
-        var original = string.Join("；", Prefs.WakeWords);
-        var word = new TextBox { Text = original, PlaceholderText = "小薇；小薇你好" };
-        CompactField(word);
-        AutomationProperties.SetName(word, "唤醒词，多个用分号分隔");
-        _wakeLabel = Copy(WakeText, 13, Muted);
-        _testButton = IconAction(Mic, "测试唤醒词");
-        var apply = IconAction("M4 12 L10 18 L20 6", "保存唤醒词");
-        apply.IsVisible = false;
-        word.TextChanged += (_, _) => { StopTest(); apply.IsVisible = word.Text != original; };
-        void Apply(bool test)
-        {
-            if (_testing && test) { StopTest(); return; }
-            if (test && !Idle) { _wakeLabel.Text = "请先挂断再测试"; return; }
-            try
-            {
-                var list = Netor.Saynextor.Core.WakeList.Parse(word.Text ?? "");
-                _testResult = "";
-                if (test) { Listen(list); return; }
-                Netor.Saynextor.Core.WakeList.Compile(OfflineWake.DirectoryPath, list);
-                Prefs.WakeWords = list;
-                original = word.Text ?? "";
-                apply.IsVisible = false;
-                Prefs.WakeWord = list[0];
-                Save();
-                Listen();
-            }
-            catch (InvalidDataException ex) { _wakeLabel.Text = ex.Message; }
-            catch (Exception) { _wakeLabel.Text = "请检查离线模型和词典"; }
-        }
-        apply.Click += (_, _) => Apply(false);
-        _testButton.Click += (_, _) => Apply(true);
-
         Control DefaultDevice(string label)
         {
             var device = SelectField(label, [label == "输入设备" ? "系统默认麦克风" : "系统默认扬声器"], 0);
             device.IsEnabled = false;
             return Columns("98,*", Copy(label), device);
         }
-        var wave = Across(Enumerable.Range(0, 11).Select(_ => new Border
-        {
-            Width = 3, Height = 4, Background = Secondary, CornerRadius = new CornerRadius(1)
-        }).ToArray());
-        wave.Spacing = 2;
-        wave.Height = 22;
-        _wakeLabel.PropertyChanged += (_, e) =>
-        {
-            if (e.Property != TextBlock.TextProperty || _wakeLabel == null) return;
-            var color = _testing ? Lavender : _testResult.StartsWith("✓") ? Success :
-                _testResult.Length > 0 ? new SolidColorBrush(Color.Parse("#FFBF92")) : Secondary;
-            _wakeLabel.Foreground = color;
-            int i = 0;
-            foreach (Border bar in wave.Children)
-            {
-                bar.Background = color;
-                bar.Height = _testing ? 5 + (++i * 7 + _wakeState.Length) % 16 : 4;
-            }
-        };
-        var progress = Columns("61,*", wave, _wakeLabel);
-        progress.MinHeight = 24;
-        var testPanel = new Border
-        {
-            Margin = new Thickness(98, 0, 0, 0), Padding = new Thickness(9, 7), MinHeight = 60,
-            BorderBrush = Rule, BorderThickness = new Thickness(1),
-            Background = new SolidColorBrush(Color.Parse("#99151925")), CornerRadius = Compact,
-            Child = Stack(progress, Copy("开启待机将持续使用麦克风，唤醒连接可能计费", 12, Muted))
-        };
-        ((StackPanel)testPanel.Child).Spacing = 3;
-        apply.Margin = new Thickness(8, 0, 0, 0);
-        _testButton.Margin = new Thickness(8, 0, 0, 0);
-        var wake = Stack(new Border { Height = 38, Child = Columns("*,Auto", Copy("待机时监听唤醒词"), standby) },
-            Columns("98,*,Auto,Auto", Copy("唤醒词"), word, apply, _testButton), testPanel);
-        wake.Margin = new Thickness(0, 0, 0, 10);
         var devices = Stack(DefaultDevice("输入设备"), DefaultDevice("输出设备"));
         devices.Margin = new Thickness(0, 8);
-        var wakeTitle = Heading("语音唤醒");
-        wakeTitle.Margin = new Thickness(0, 2, 0, -3);
-        return Stack(wakeTitle, Card(wake),
-            Heading("声音设备"), Card(devices),
+        return Stack(Heading("声音设备"), Card(devices),
             new Expander
             {
                 Header = Copy("外观与插件目录", 12, Muted), Background = Brushes.Transparent, BorderThickness = default, HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -416,5 +444,90 @@ internal sealed partial class MainWindow
                     Copy(string.Join(Environment.NewLine, _catalog.Roots), 12, Muted),
                     Copy(string.Join(Environment.NewLine, _catalog.Issues), 12, Muted))
             });
+    }
+
+    // 语音唤醒：唤醒词与待机开关并入欢迎语卡片，位于欢迎语上方。
+    // 测试结果用输入框描边颜色（绿=成功、红=失败）加 Toast 表达，不再占一行状态文字。
+    internal Control[] WakeRows()
+    {
+        var standby = Switch("待机时监听唤醒词", Prefs.Standby, enabled =>
+        {
+            Prefs.Standby = Prefs.WakeConsent = enabled;
+            _testResult = "";
+            Listen();
+        });
+        var original = string.Join("；", Prefs.WakeWords);
+        var word = new TextBox { Text = original, PlaceholderText = "小薇；小薇你好" };
+        CompactField(word);
+        AutomationProperties.SetName(word, "唤醒词，多个用分号分隔");
+        void Tint(bool? ok)
+        {
+            if (ok is null) word.ClearValue(Border.BorderBrushProperty);
+            else word.BorderBrush = ok == true ? Success : new SolidColorBrush(Color.Parse("#FF868D"));
+        }
+        _wakeTestDone = (error, hit) =>
+        {
+            if (_closing) return;
+            bool ok = error == null && hit != null;
+            Tint(ok);
+            if (ok) Toast($"唤醒词测试成功：匹配到“{hit}”", ToastKind.Success);
+            else Toast("唤醒词测试失败：" + (error ?? "超时未匹配"), ToastKind.Error);
+        };
+        _testButton = IconAction(Mic, "测试唤醒词");
+        var apply = IconAction("M4 12 L10 18 L20 6", "保存唤醒词");
+        apply.IsVisible = false;
+        word.TextChanged += (_, _) => { StopTest(); Tint(null); apply.IsVisible = word.Text != original; };
+        void Apply(bool test)
+        {
+            if (_testing && test) { StopTest(); Tint(null); return; }
+            if (test && !Idle) { Tint(false); Toast("请先挂断再测试唤醒词", ToastKind.Error); return; }
+            try
+            {
+                var list = Netor.Saynextor.Core.WakeList.Parse(word.Text ?? "");
+                _testResult = "";
+                if (test)
+                {
+                    Tint(null);
+                    Listen(list);
+                    if (_testing) Toast("正在测试唤醒词，请说出唤醒词", ToastKind.Info);
+                    return;
+                }
+                Netor.Saynextor.Core.WakeList.Compile(OfflineWake.DirectoryPath, list);
+                Prefs.WakeWords = list;
+                original = word.Text ?? "";
+                apply.IsVisible = false;
+                Prefs.WakeWord = list[0];
+                Save();
+                Listen();
+                Tint(true);
+                Toast("唤醒词已保存", ToastKind.Success);
+            }
+            catch (InvalidDataException ex) { Tint(false); Toast("唤醒词不可用：" + ex.Message, ToastKind.Error); }
+            catch (Exception) { Tint(false); Toast("请检查离线模型和词典", ToastKind.Error); }
+        }
+        apply.Click += (_, _) => Apply(false);
+        _testButton.Click += (_, _) => Apply(true);
+
+        // 测试按钮动效：与概述说话按钮同一套——麦克风 ↔ 均衡器、底色平滑过渡、
+        // 切换时轻弹并带外扩光环；减少动态效果时静止。
+        _testButton.RenderTransform = _wakeZoom;
+        _testButton.RenderTransformOrigin = new RelativePoint(.5, .5, RelativeUnit.Relative);
+        _testButton.Transitions = new Transitions
+        {
+            new BrushTransition { Property = Button.BackgroundProperty, Duration = TimeSpan.FromMilliseconds(240) },
+            new BrushTransition { Property = Button.BorderBrushProperty, Duration = TimeSpan.FromMilliseconds(240) }
+        };
+        _wakeHalo = new TalkHalo(() => _testing, WakeAnimate);
+        var testSlot = new Grid { Width = 28, Height = 28, VerticalAlignment = VerticalAlignment.Center };
+        testSlot.Children.Add(_wakeHalo);
+        testSlot.Children.Add(_testButton);
+        // 行首保留“唤醒词”文本标题，输入框占剩余宽度，之后依次是保存（有改动才出现）、
+        // 待机开关与测试麦克风；开关不写文字标签，悬停提示说明用途。
+        apply.Margin = new Thickness(8, 0, 0, 0);
+        _testButton.Margin = new Thickness(8, 0, 0, 0);
+        // 麦克风与开关之间留出呼吸间距（约 8px）。
+        standby.Margin = new Thickness(14, -1, 0, 0);
+        var wakeRow = Columns("98,*,Auto,Auto,Auto", Copy("唤醒词"), word, apply, testSlot, standby);
+        return [wakeRow];
     }
 }

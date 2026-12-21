@@ -96,6 +96,39 @@ public sealed class McpConfigStore
         return true;
     }
 
+    /// <summary>
+    /// Moves configuration files written by older versions (inside the plugin folder)
+    /// to the host data root. Files that already exist at the destination are never overwritten.
+    /// </summary>
+    public static void MigrateLegacy(string legacyDirectory, string dataRoot)
+    {
+        if (string.IsNullOrWhiteSpace(legacyDirectory) || string.IsNullOrWhiteSpace(dataRoot)) return;
+        try
+        {
+            var from = Path.GetFullPath(legacyDirectory);
+            var to = Path.GetFullPath(Path.Combine(dataRoot, "data", "mcp"));
+            if (string.Equals(from, to, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                return;
+            if (!Directory.Exists(from)) return;
+            EnsureNotReparsePoint(from);
+            EnsureSafeDirectory(to, create: true);
+            foreach (var path in Directory.EnumerateFiles(from, "*.json", SearchOption.TopDirectoryOnly))
+            {
+                string name = Path.GetFileName(path);
+                if (name.StartsWith('.')) continue;
+                string destination = Path.Combine(to, name);
+                if (File.Exists(destination)) continue;
+                try
+                {
+                    EnsureNotReparsePoint(path);
+                    File.Move(path, destination);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException) { }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException) { }
+    }
+
     private string GetConfigPath(string id)
     {
         if (string.IsNullOrWhiteSpace(id) || McpConfigValidator.Validate(new McpConfig { Id = id, DisplayName = "x", Command = "x" }).Any(e => e.StartsWith("Id ", StringComparison.Ordinal)))

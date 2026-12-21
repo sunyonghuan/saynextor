@@ -2,6 +2,8 @@
   "id": "atom",
   "role": "animation",
   "version": "0.0.1",
+  "displayName": "微元 Atom",
+  "description": "浮动动画：五颗珠子随会话状态变形，说话时在右侧显示字幕胶囊。",
   "protocolMajor": 1,
   "entrypoints": {
     "win-x64": "win-x64/atom.animation.exe",

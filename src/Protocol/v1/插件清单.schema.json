@@ -20,6 +20,16 @@
       "type": "string",
       "minLength": 1
     },
+    "displayName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000
+    },
     "protocolMajor": {
       "const": 1
     },

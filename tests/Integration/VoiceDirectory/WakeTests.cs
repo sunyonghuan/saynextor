@@ -11,7 +11,8 @@ internal static class WakeTests
         try
         {
             var first = new LocalSettings(root.FullName);
-            if (first.Value.Standby) throw new Exception("Unexpected capture on first launch");
+            // 当前契约：首次启动默认开启待机监听（Standby + WakeConsent），无设置文件也生效。
+            if (!first.Value.Standby || !first.Value.WakeConsent) throw new Exception("First-launch standby default missing");
             string file = Path.Combine(first.DirectoryPath!, "settings.json");
             File.WriteAllText(file, """{"standby":true,"wakeWord":"小未来","providerId":"moss"}""");
             var old = new LocalSettings(root.FullName);

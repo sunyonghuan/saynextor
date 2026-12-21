@@ -20,7 +20,8 @@ public sealed class Preferences
     [JsonExtensionData] public Dictionary<string,JsonElement>? Extra { get; set; }
     public SharedVoice? Common { get; set; }
     public SharedVoice Resolve(VoiceOptions? legacy) => new(Common?.WelcomeText ?? legacy?.WelcomeText,
-        Common?.Instructions ?? legacy?.Instructions);
+        VoiceDefaults.Unset(Common?.Instructions ?? legacy?.Instructions)
+            ? VoiceDefaults.Instructions : Common?.Instructions ?? legacy?.Instructions);
     public Dictionary<string, VoiceOptions> Voice { get; set; } = new();
     public bool Standby { get; set; }
     public string WakeWord { get; set; } = "小薇";
@@ -28,7 +29,9 @@ public sealed class Preferences
     public bool WakeConsent { get; set; }
     public bool PauseMotion { get; set; }
     public string? ProviderId { get; set; }
-    public string? AnimationId { get; set; }
+    // 默认动画（首次启动或旧配置未写 animationId 时）：小眸 Blink 的一对眼睛插件。
+    // 显式保存为 null 表示改回内置“玻璃原子”，不会被这里覆盖。
+    public string? AnimationId { get; set; } = "blink";
     public HashSet<string> EnabledTools { get; set; } = [];
 }
 
@@ -38,7 +41,8 @@ internal partial class SettingsJson : JsonSerializerContext { }
 
 public sealed class LocalSettings
 {
-    public Preferences Value { get; } = new() { WakeWords = ["小薇"] };
+    // 首次启动默认开启待机监听（Standby + WakeConsent），已有设置文件时仍按保存值。
+    public Preferences Value { get; } = new() { WakeWords = ["小薇"], Standby = true, WakeConsent = true };
     public string? Warning { get; private set; }
     public string? DirectoryPath { get; }
     private readonly string? _file;
