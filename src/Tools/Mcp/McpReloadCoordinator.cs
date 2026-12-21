@@ -1,0 +1,363 @@
+﻿using System.Collections.Frozen;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace Netor.Saynextor.Tools.Mcp;
+
+/// <summary>Stages per-server changes and publishes one complete catalog before switching routing.</summary>
+public sealed class McpReloadCoordinator : IAsyncDisposable
+{
+    /// <summary>
+    /// An independently owned server. The router must serve only this catalog; dispose releases
+    /// only this server's resources, never a manager shared with another ID.
+    /// </summary>
+    public sealed class ServerHandle(McpToolCatalogResult catalog, McpToolRouter router, Action dispose)
+    {
+        public McpToolCatalogResult Catalog { get; } = catalog ?? throw new ArgumentNullException(nameof(catalog));
+        public McpToolRouter Router { get; } = router ?? throw new ArgumentNullException(nameof(router));
+        internal Task? Retirement { get; set; }
+        internal Action Dispose { get; } = dispose ?? throw new ArgumentNullException(nameof(dispose));
+    }
+
+    /// <summary>Last ACK: the exact published catalog and handles admitted at commit, not live admission.</summary>
+    public sealed record Generation(long Revision, McpToolCatalogResult Catalog,
+        IReadOnlyDictionary<string, ServerHandle> Servers);
+
+    private readonly McpConfigStore _store;
+    private readonly Func<McpConfig, CancellationToken, Task<ServerHandle>> _prepareServer;
+    private readonly Func<long, McpToolCatalogResult, CancellationToken, Task<bool>> _publishCatalog;
+    private readonly Action<McpServerManagerDiagnostic> _reportDiagnostic;
+    private readonly Action<Generation>? _onCommitted;
+    private readonly object _loadGate = new();
+    private readonly SemaphoreSlim _applyGate = new(1, 1);
+    private readonly CancellationTokenSource _shutdown = new();
+    private readonly Lazy<Task> _dispose;
+
+    // An ID keeps its lifetime across edits and invalid files, but not across removal/disable.
+    // Even a delete followed by re-add while an ACK is pending must not revive the old router.
+    private sealed record DesiredServer(McpConfig? Config, object Lifetime);
+    private Dictionary<string, DesiredServer>? _desired;
+    private Dictionary<string, DesiredServer> _running = new(StringComparer.Ordinal);
+    private bool _stopping;
+    private sealed record State(Generation Ack, IReadOnlyDictionary<string, ServerHandle> Admitted);
+    private State _state = new(new Generation(0, McpToolCatalog.Create([]), FrozenDictionary<string, ServerHandle>.Empty),
+        FrozenDictionary<string, ServerHandle>.Empty);
+    private long _revision;
+
+    /// <summary>
+    /// prepareServer borrows a read-only config and transfers a fresh handle on success; it cleans
+    /// up partial starts on failure. publishCatalog returns true only for this revision's ACK, not
+    /// for a successful write. onCommitted observes the atomic swap and cannot veto it.
+    /// </summary>
+    public McpReloadCoordinator(McpConfigStore store,
+        Func<McpConfig, CancellationToken, Task<ServerHandle>> prepareServer,
+        Func<long, McpToolCatalogResult, CancellationToken, Task<bool>> publishCatalog,
+        Action<McpServerManagerDiagnostic> reportDiagnostic, Action<Generation>? onCommitted = null)
+    {
+        _store = store ?? throw new ArgumentNullException(nameof(store));
+        _prepareServer = prepareServer ?? throw new ArgumentNullException(nameof(prepareServer));
+        _publishCatalog = publishCatalog ?? throw new ArgumentNullException(nameof(publishCatalog));
+        _reportDiagnostic = reportDiagnostic ?? throw new ArgumentNullException(nameof(reportDiagnostic));
+        _onCommitted = onCommitted;
+        _dispose = new Lazy<Task>(ShutdownAsync);
+    }
+
+    public Generation Active => Volatile.Read(ref _state).Ack;
+
+    /// <summary>Live admission snapshot. Revocation also closes routers held by earlier readers.</summary>
+    public IReadOnlyDictionary<string, ServerHandle> ActiveServers => Volatile.Read(ref _state).Admitted;
+
+    /// <summary>Cache edits silently. Only removal/disable closes admission immediately.</summary>
+    public Task ReloadConfigAsync(CancellationToken cancellationToken = default)
+    {
+        lock (_loadGate)
+        {
+            ObjectDisposedException.ThrowIf(_stopping, this);
+            cancellationToken.ThrowIfCancellationRequested();
+            var desired = new Dictionary<string, DesiredServer>(StringComparer.Ordinal);
+            try
+            {
+                foreach (var config in _store.LoadAll())
+                    if (config.Enabled) desired.Add(config.Id, Entry(config.Id, config));
+
+                // A present but unreadable file is not a deletion. Never start from invalid data.
+                foreach (var diagnostic in _store.LastLoadDiagnostics)
+                {
+                    var id = Path.GetFileNameWithoutExtension(diagnostic.FileName);
+                    desired.TryAdd(id, Entry(id, null));
+                }
+            }
+            catch (Exception)
+            {
+                // An incomplete directory scan must not replace the last desired snapshot.
+                return Task.CompletedTask;
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            _desired = desired;
+            Dictionary<string, ServerHandle>? remaining = null;
+            foreach (var (id, server) in _state.Admitted)
+            {
+                if (desired.ContainsKey(id)) continue;
+                remaining ??= new Dictionary<string, ServerHandle>(_state.Admitted, StringComparer.Ordinal);
+                remaining.Remove(id);
+                Retire(id, server);
+            }
+            if (remaining is not null)
+                Volatile.Write(ref _state, _state with { Admitted = remaining.ToFrozenDictionary(StringComparer.Ordinal) });
+        }
+        return Task.CompletedTask;
+    }
+
+    private DesiredServer Entry(string id, McpConfig? config) =>
+        new(config, _desired?.GetValueOrDefault(id)?.Lifetime ?? new object());
+
+    // Called under _loadGate. A normal edit during Apply belongs to the next snapshot.
+    private bool StillEnabled(string id, DesiredServer entry) =>
+        _desired?.GetValueOrDefault(id)?.Lifetime == entry.Lifetime;
+
+    /// <summary>Apply one snapshot. True means the complete catalog was acknowledged.</summary>
+    public async Task<bool> ApplyAsync(CancellationToken cancellationToken = default)
+    {
+        CancellationTokenSource linked;
+        Task admission;
+        lock (_loadGate)
+        {
+            ObjectDisposedException.ThrowIf(_stopping, this);
+            linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _shutdown.Token);
+            admission = _applyGate.WaitAsync(linked.Token);
+        }
+
+        using (linked)
+        {
+            await admission.ConfigureAwait(false);
+            try
+            {
+                Dictionary<string, DesiredServer>? desired;
+                lock (_loadGate) desired = _desired;
+                linked.Token.ThrowIfCancellationRequested();
+                if (desired is null) return false; // No successful scan, not an empty directory.
+                return await ApplySnapshotAsync(desired, Active, linked.Token).ConfigureAwait(false);
+            }
+            finally { _applyGate.Release(); }
+        }
+    }
+
+    private async Task<bool> ApplySnapshotAsync(Dictionary<string, DesiredServer> desired,
+        Generation previous, CancellationToken token)
+    {
+        var servers = new Dictionary<string, ServerHandle>(StringComparer.Ordinal);
+        var configs = new Dictionary<string, DesiredServer>(StringComparer.Ordinal);
+        var prepared = new Dictionary<string, ServerHandle>(StringComparer.Ordinal);
+        bool committed = false;
+        try
+        {
+            foreach (var (id, entry) in desired.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+            {
+                token.ThrowIfCancellationRequested();
+                lock (_loadGate)
+                    if (!StillEnabled(id, entry)) continue;
+
+                // Keep the actual running config on fallback, so a later Apply retries the edit.
+                var running = _running.GetValueOrDefault(id);
+                var admitted = ActiveServers.GetValueOrDefault(id);
+                bool reusable = admitted is not null && running?.Lifetime == entry.Lifetime;
+                if (entry.Config is { } config && (!reusable || !SameConfig(running!.Config!, config)))
+                {
+                    try
+                    {
+                        var candidate = await _prepareServer(config, token).ConfigureAwait(false)
+                            ?? throw new InvalidDataException();
+                        prepared.Add(id, candidate); // Own it before validation or cancellation.
+                        token.ThrowIfCancellationRequested();
+                        ValidateCandidate(id, candidate);
+                        servers.Add(id, candidate);
+                        configs.Add(id, entry);
+                        continue;
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+                    catch (Exception)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        Report("server_start_or_discovery_failed", id);
+                        if (prepared.Remove(id, out var failed))
+                            await Retire(id, failed).ConfigureAwait(false);
+                    }
+                }
+                if (reusable)
+                {
+                    servers.Add(id, admitted!);
+                    configs.Add(id, running!);
+                }
+            }
+
+            // Called under _loadGate. Only subtract revoked lifetimes: edits and re-adds
+            // belong to the next Apply, never to a corrective publication.
+            bool PruneRevoked()
+            {
+                int before = servers.Count;
+                foreach (var (id, entry) in configs.ToArray())
+                {
+                    if (!_stopping && StillEnabled(id, entry)) continue;
+                    Retire(id, servers[id]);
+                    servers.Remove(id);
+                    configs.Remove(id);
+                }
+                return servers.Count != before;
+            }
+
+            while (true)
+            {
+                lock (_loadGate) PruneRevoked();
+                token.ThrowIfCancellationRequested();
+                long revision = checked(++_revision);
+                var catalog = MergeCatalog(servers);
+                token.ThrowIfCancellationRequested();
+                if (!await _publishCatalog(revision, catalog, token).ConfigureAwait(false))
+                {
+                    token.ThrowIfCancellationRequested();
+                    Report("catalog_publish_failed");
+                    return false;
+                }
+
+                // ACK is irreversible. Keep the exact payload, but admit only surviving
+                // lifetimes. Each pending correction removes at least one more server.
+                Generation next;
+                bool pending;
+                lock (_loadGate)
+                {
+                    pending = PruneRevoked() && !_stopping;
+                    next = new Generation(revision, catalog, servers.ToFrozenDictionary(StringComparer.Ordinal));
+                    if (!committed)
+                        foreach (var (id, server) in previous.Servers)
+                            if (servers.GetValueOrDefault(id) != server) server.Router.StopAccepting();
+                    _running = new Dictionary<string, DesiredServer>(configs, StringComparer.Ordinal);
+                    Volatile.Write(ref _state, new State(next, next.Servers));
+                    committed = true;
+                }
+                try { _onCommitted?.Invoke(next); }
+                catch (Exception) { Report("catalog_observer_failed"); }
+                if (!pending) return true;
+
+                // After ACK the correction belongs to the coordinator, not the caller.
+                token = _shutdown.Token;
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
+        catch (Exception)
+        {
+            token.ThrowIfCancellationRequested();
+            Report("catalog_publish_failed");
+            return false;
+        }
+        finally
+        {
+            // Never cancel a drain. Rollback owns only fresh handles; commit additionally owns
+            // superseded handles. A retained fallback must not be stopped by either path.
+            var cleanup = new List<Task>();
+            foreach (var (id, server) in prepared)
+                if (!committed || servers.GetValueOrDefault(id) != server)
+                    cleanup.Add(Retire(id, server));
+            if (committed)
+                foreach (var (id, server) in previous.Servers)
+                    if (servers.GetValueOrDefault(id) != server)
+                        cleanup.Add(Retire(id, server));
+            await Task.WhenAll(cleanup).ConfigureAwait(false);
+        }
+    }
+
+    private static bool SameConfig(McpConfig left, McpConfig right) =>
+        left.Version == right.Version && left.Id == right.Id && left.Enabled == right.Enabled &&
+        left.DisplayName == right.DisplayName && left.Transport == right.Transport &&
+        left.Command == right.Command && left.WorkingDirectory == right.WorkingDirectory &&
+        left.Arguments.SequenceEqual(right.Arguments, StringComparer.Ordinal) &&
+        left.Environment.Count == right.Environment.Count &&
+        left.Environment.All(pair => right.Environment.TryGetValue(pair.Key, out var value) && value == pair.Value);
+
+    private static void ValidateCandidate(string id, ServerHandle server)
+    {
+        var catalog = server.Catalog;
+        if (catalog.RejectedServers.Count != 0 || catalog.Items.Count != catalog.Mappings.Count ||
+            catalog.Mappings.Count != server.Router.Mappings.Count)
+            throw new InvalidDataException();
+
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in catalog.Items)
+        {
+            if (!names.Add(item.Name) || item.InputSchema is null || item.Description is null ||
+                !catalog.Mappings.TryGetValue(item.Name, out var mapping) || mapping.ServerId != id ||
+                item.Name != $"mcp.{id}.{mapping.OriginalToolName}" ||
+                server.Router.Mappings.GetValueOrDefault(item.Name) != mapping)
+                throw new InvalidDataException();
+        }
+    }
+
+    private static McpToolCatalogResult MergeCatalog(Dictionary<string, ServerHandle> servers)
+    {
+        var items = new List<McpToolCatalogItem>();
+        var mappings = new Dictionary<string, McpToolMapping>(StringComparer.Ordinal);
+        foreach (var server in servers.Values)
+        {
+            foreach (var item in server.Catalog.Items)
+            {
+                items.Add(item with { InputSchema = item.InputSchema.DeepClone() });
+                mappings.Add(item.Name, server.Catalog.Mappings[item.Name]);
+            }
+        }
+        return new McpToolCatalogResult(items.AsReadOnly(), mappings.ToFrozenDictionary(StringComparer.Ordinal),
+            FrozenSet<string>.Empty);
+    }
+
+    // Revocation, rollback, replacement and shutdown can all encounter the same handle.
+    // Stop synchronously; never run user disposal code on the scan thread or under the lock.
+    private Task Retire(string id, ServerHandle server)
+    {
+        lock (_loadGate)
+        {
+            server.Router.StopAccepting();
+            return server.Retirement ??= Task.Run(async () =>
+            {
+                try
+                {
+                    await server.Router.DrainAsync().ConfigureAwait(false);
+                    server.Dispose();
+                }
+                catch (Exception) { Report("server_dispose_failed", id); }
+            });
+        }
+    }
+
+    private void Report(string code, string? id = null)
+    {
+        try { _reportDiagnostic(new McpServerManagerDiagnostic(code, id)); }
+        catch (Exception) { /* Diagnostics cannot change ownership or prevent cleanup. */ }
+    }
+
+    public ValueTask DisposeAsync() => new(_dispose.Value);
+
+    private async Task ShutdownAsync()
+    {
+        lock (_loadGate)
+        {
+            _stopping = true;
+            foreach (var server in _state.Admitted.Values) server.Router.StopAccepting();
+            Volatile.Write(ref _state, _state with { Admitted = FrozenDictionary<string, ServerHandle>.Empty });
+        }
+        try { await _shutdown.CancelAsync().ConfigureAwait(false); }
+        catch (AggregateException) { Report("reload_cancel_failed"); }
+
+        await _applyGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await Task.WhenAll(Active.Servers.Select(pair => Retire(pair.Key, pair.Value))).ConfigureAwait(false);
+            _desired = null;
+            _running.Clear();
+        }
+        finally
+        {
+            _applyGate.Dispose();
+            _shutdown.Dispose();
+        }
+    }
+}

@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -62,8 +63,29 @@ internal sealed partial class MainWindow
     private Control Provider()
     {
         if (!Idle)
-            return Stack(Copy("请先挂断再修改供应商"), Line(StateLabel, Copy(ConnectionLabel),
-                IconAction(Stop, "挂断", Hangup)));
+        {
+            // 通话中的挂断按钮：红色话机 + 呼吸光环提示“会话进行中”，点击弹性脉冲；
+            // stopping/recovering 期间换成旋转指示并禁用，减少动态时全部静止。
+            const string handset = "M2 15Q1 9 12 9Q23 9 22 15L17 16L15 13Q12 12 9 13L7 16Z";
+            bool Animate() => !_still && IsVisible && WindowState != WindowState.Minimized;
+            bool hanging = _snapshot.State is "recovering" or "stopping";
+            var hangInk = new SolidColorBrush(Color.Parse("#FF909C"));
+            var hang = IconAction(handset, hanging ? "挂断中" : "挂断当前会话", Hangup);
+            hang.Content = hanging ? new Spinner(Animate, 16, hangInk) : Glyph(handset, 16, hangInk);
+            hang.Background = new SolidColorBrush(Color.Parse("#33FF868D"));
+            hang.BorderBrush = new SolidColorBrush(Color.Parse("#88FF909C"));
+            hang.IsEnabled = !hanging;
+            var zoom = new ScaleTransform(1, 1);
+            hang.RenderTransform = zoom;
+            hang.RenderTransformOrigin = new RelativePoint(.5, .5, RelativeUnit.Relative);
+            hang.Click += (_, _) => { if (Animate()) Pulse(zoom, 220, .16); };
+            var halo = new TalkHalo(() => !Idle, Animate);
+            var slot = new Grid { Width = 28, Height = 28, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right };
+            slot.Children.Add(halo);
+            slot.Children.Add(hang);
+            halo.Notify();
+            return Stack(Copy("请先挂断再修改供应商"), Line(StateLabel, Copy(ConnectionLabel), slot));
+        }
         int generation = _generation;
         var selected = FormProvider;
         var choice = PluginChoice("provider", "供应商", selected?.Id ?? Prefs.ProviderId, id =>

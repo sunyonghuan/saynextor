@@ -177,21 +177,18 @@ internal sealed class EyeLayer : Control
         {
             using var alpha=c.PushOpacity(1-lid);
             h *= 1-.65*happy;
-            double r=.46*Min(w,h), px=gaze.Value*w*.16, mid=h*.06*down.Value, curve=Min(.95,h*.11);
+            double r=.46*Min(w,h);
             var rect=new Rect(-w/2,-h/2,w,h);
             c.DrawRectangle(White,null,rect,r,r);
-            var pupil=new StreamGeometry();
-            using (var p=pupil.Open())
+            // 瞳仁居中：以眼白几何中心为基准，视线与低头只做小幅偏移；
+            // 半径同时受宽与高约束，眨眼压扁时随轮廓裁切而不是溢出（对齐原型 V5）。
+            double pr=Min(w*.42,h*.46), px=gaze.Value*w*.16, py=down.Value*h*.16;
+            using (c.PushClip(new RoundedRect(rect,r)))
             {
-                p.BeginFigure(new Point(-w,-h),true);
-                p.LineTo(new Point(w,-h),true);
-                p.LineTo(new Point(w,mid-curve),true);
-                p.LineTo(new Point(px+w*.49,mid-curve),true);
-                p.CubicBezierTo(new Point(px+w*.32,mid+curve),new Point(px-w*.32,mid+curve),new Point(px-w*.49,mid-curve),true);
-                p.LineTo(new Point(-w,mid-curve),true);
-                p.EndFigure(true);
+                c.DrawEllipse(Dark,null,new Point(px,py),pr,pr);
+                // 高光钉在瞳仁左上，跟随视线一起移动。
+                c.DrawEllipse(White,null,new Point(px-pr*.34,py-pr*.36),pr*.26,pr*.26);
             }
-            using (c.PushClip(new RoundedRect(rect,r))) c.DrawGeometry(Dark,null,pupil);
             c.DrawRectangle(null,Outline,rect,r,r);
         }
         if (lid > 0)

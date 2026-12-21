@@ -261,6 +261,21 @@ internal sealed partial class MainWindow : Window
         if (page == 1) StartupCrash.Stage = "provider-page";
     }
 
+    // 点击/状态切换的弹性脉冲：先鼓起到 1+amplitude，再回落收稳，全程 ms 毫秒。
+    // 用 sin 包络保证首尾都恰好为 1，不残留形变；控件离场即停。
+    private static void Pulse(ScaleTransform zoom, int ms, double amplitude)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        bool Tick()
+        {
+            double u = Math.Min(1, clock.Elapsed.TotalMilliseconds / ms);
+            double bump = 1 + amplitude * Math.Sin(u * Math.PI) * (1 - u * .35);
+            zoom.ScaleX = zoom.ScaleY = u >= 1 ? 1 : bump;
+            return u < 1;
+        }
+        Avalonia.Threading.DispatcherTimer.Run(Tick, TimeSpan.FromMilliseconds(16));
+    }
+
     private static void Enter(Control view, int ms, double distance, double opacity, double scale)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();

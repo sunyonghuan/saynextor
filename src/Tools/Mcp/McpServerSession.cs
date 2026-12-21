@@ -18,7 +18,7 @@ public sealed class McpServerSession
     }
 
     /// <summary>Sends the initialize request and then the notifications/initialized notification.</summary>
-    public Task<JsonDocument> InitializeAsync(string clientName, string clientVersion, CancellationToken token = default)
+    public async Task<JsonDocument> InitializeAsync(string clientName, string clientVersion, CancellationToken token = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(clientName);
         ArgumentException.ThrowIfNullOrWhiteSpace(clientVersion);

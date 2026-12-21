@@ -3,6 +3,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Animation;
 using static Netor.Saynextor.App.Ui;
 
 namespace Netor.Saynextor.App;
@@ -29,16 +30,34 @@ internal sealed partial class MainWindow
         {
             if (!Idle) Hangup(); else BeginVoice();
         });
+        // 挂断按钮动效：麦克风 ↔ 均衡器切换时轻弹一下，红紫底色平滑过渡；
+        // 挂断中显示旋转指示，替代不可点的均衡器。减少动态时全部退化为瞬时切换。
+        var talkZoom = new ScaleTransform(1, 1);
+        talk.RenderTransform = talkZoom;
+        talk.RenderTransformOrigin = new RelativePoint(.5, .5, RelativeUnit.Relative);
+        talk.Transitions = new Transitions
+        {
+            new BrushTransition { Property = Button.BackgroundProperty, Duration = TimeSpan.FromMilliseconds(240) },
+            new BrushTransition { Property = Button.BorderBrushProperty, Duration = TimeSpan.FromMilliseconds(240) }
+        };
+        bool talkWasIdle = Idle;
         void RenderTalk()
         {
             bool on = Idle;
-            string label = on ? "开启语音（可能计费）" : "挂机 · 挂断当前会话";
+            bool busy = _snapshot.State is "recovering" or "stopping";
+            string label = busy ? "挂断中" : on ? "开启语音（可能计费）" : "挂机 · 挂断当前会话";
             talk.Background = new SolidColorBrush(Color.Parse(on ? "#AC98FF" : "#FF868D"));
             talk.BorderBrush = new SolidColorBrush(Color.Parse(on ? "#C7BDFF" : "#FF909C"));
-            talk.Content = on ? Glyph(Mic, 16, talkInk) : new Equalizer(AnimateTalk, 16, talkInk);
-            talk.IsEnabled = _snapshot.State is not ("recovering" or "stopping");
+            talk.Content = busy ? new Spinner(AnimateTalk, 16, talkInk)
+                : on ? Glyph(Mic, 16, talkInk) : new Equalizer(AnimateTalk, 16, talkInk);
+            talk.IsEnabled = !busy;
             AutomationProperties.SetName(talk, label);
             ToolTip.SetTip(talk, label);
+            if (on != talkWasIdle)
+            {
+                talkWasIdle = on;
+                if (AnimateTalk()) Pulse(talkZoom, 220, .16);
+            }
         }
         RenderTalk();
         halo.Notify();
@@ -217,8 +236,15 @@ internal sealed partial class MainWindow
     {
         const string handset = "M2 15Q1 9 12 9Q23 9 22 15L17 16L15 13Q12 12 9 13L7 16Z";
         var hang = IconAction(handset, "挂断当前会话", Hangup);
-        hang.Content = Glyph(handset, 16, new SolidColorBrush(Color.Parse("#FF909C")));
+        var hangInk = new SolidColorBrush(Color.Parse("#FF909C"));
+        bool hangBusy = _snapshot.State is "recovering" or "stopping";
+        hang.Content = hangBusy ? new Spinner(() => !_still && IsVisible, 16, hangInk) : Glyph(handset, 16, hangInk);
         hang.IsEnabled = _snapshot.State is "starting" or "listening" or "thinking" or "speaking";
+        var hangZoom = new ScaleTransform(1, 1);
+        hang.RenderTransform = hangZoom;
+        hang.RenderTransformOrigin = new RelativePoint(.5, .5, RelativeUnit.Relative);
+        if (hang.IsEnabled)
+            hang.Click += (_, _) => { if (!_still && IsVisible) Pulse(hangZoom, 220, .16); };
         var rows = _catalog.For("tools").Select(p => new Border
         {
             MinHeight = 44,
