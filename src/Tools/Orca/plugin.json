@@ -1,0 +1,16 @@
+{
+  "id": "orca",
+  "role": "tools",
+  "version": "0.0.1",
+  "displayName": "Orca 任务编排",
+  "description": "监控 Orca 正在执行的任务，发起新任务，管理工作树，git 提交推送，操作 Orca 软件与终端。",
+  "protocolMajor": 1,
+  "entrypoints": {
+    "win-x64": "win-x64/orca.tools.exe",
+    "win-arm64": "win-arm64/orca.tools.exe",
+    "linux-x64": "linux-x64/orca.tools",
+    "linux-arm64": "linux-arm64/orca.tools",
+    "osx-x64": "osx-x64/orca.tools",
+    "osx-arm64": "osx-arm64/orca.tools"
+  }
+}
