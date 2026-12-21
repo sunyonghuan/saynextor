@@ -17,7 +17,7 @@
 | provider.configure | 同上 | `{config}` | `{valid:true}`（仅校验，不打开设备） | 5000 |
 | provider.voices.list | 声明 voices.list | `{config,cursor?,filter?}` | `{items:[{id,name,locale,style,preview?}],nextCursor,source,updatedAt}` | 30000 |
 | provider.voices.preview | — | **已废弃**，回 unsupported_method | 试听走 preview-once CLI（§5） | — |
-| session.tools | 连接级，可会话前 | `{revision,items}`（合并全量，限定名） | `{revision}` | 5000 |
+| session.tools | 连接级，可会话前 | `{revision,items}`（合并全量，限定名） | `{revision}` | 5000（宿主启动窗口内等待 30s，见下） |
 | session.start | idle | `{mode,config,inputDeviceId?,outputDeviceId?}` + sessionId | `{state:"listening"}`（上游与设备均就绪） | 30000 |
 | session.input | listening | `{text}` + sessionId | `{accepted:true}`（需声明 session.text 能力） | 5000 |
 | session.interrupt | thinking/speaking | `{responseId}` + sessionId | `{state:"listening"}`（清空待播队列） | 5000 |
@@ -27,6 +27,7 @@
 - describe 身份须与 hello 一致；`configVersion` 从 1 起独立递增。configSchema 为 JSON Schema 子集：string/integer/number/boolean/enum + title/description/required/default；`format:"secret"` 表密钥；`x-source:"provider.voices.list"` 表音色下拉。
 - 校验失败 `invalid_argument` + `details.field` 指字段名，不回显原值。密钥由宿主定向注入，明文存宿主 `settings/settings.json`，provider 不持久化、不写日志。
 - session.tools：上游不能热更新回 unsupported_capability（宿主提示下次会话生效）；名称/长度/字符集适配由 provider 负责，按会话保留可逆映射，无法无损表示回 unsupported_capability 并指明工具。
+- session.tools 的确认可延后：provider 在会话启动窗口（Connect/Attach/Voice/Instructions/Tools/Device 到 Connected 之间）可把请求排入会话主循环，宿主单次等待预算 30 秒（与 session.start 一致）。宿主串行发送快照，超时/busy 时以 750ms 退避重发同一 `revision` 最多 2 次；重试收到 `conflict` 表示首次已被采纳（回执迟到被丢弃），宿主视为已确认。`unsupported_capability` 不重试。provider 不要对同一连接并发确认，也不要把已确认的 revision 再判冲突。
 
 ## 3. provider→宿主上行
 

@@ -155,31 +155,55 @@ internal sealed class ToolScope(string session, CancellationToken lifetime, Plug
         return Sync(peer);
     }
 
+    // Provider（MOSS/Aliyun）在启动窗口内把 session.tools 排进会话主循环，等会话建立（Connect/Attach/Voice/Instructions/Tools/Device）
+    // 后才回 ACK，耗时可达数秒；等待预算必须覆盖整个启动阶段（与 session.start 的 30 秒一致），否则启动期间到达的目录会被误判失败。
+    // 失败时按 750ms 退避重发同一目录（最多 2 次），连续失败才提示“下次通话生效”。
+    private const int AckBudgetMs = 30000;
+    private const int MaxSyncRetries = 2;
+    private const int RetryDelayMs = 750;
+    private const string UnsyncedNote = "工具目录未同步，部分工具可能需下次通话生效";
+
     private async Task Sync(PluginPeer peer)
     {
-        long rev;
-        Dictionary<string, JsonObject> snapshot = new() { ["host.hangup"] = hangup };
-        lock (gate)
+        int failures = 0;
+        while (true)
         {
-            rev = revision;
-            foreach (var s in sources.Values.Where(s => s.Peer != null))
-                foreach (var item in s.Items) snapshot.Add(item.Key, item.Value);
-        }
-        try
-        {
-            var items = new JsonArray();
-            foreach (var key in snapshot.Keys.Order(StringComparer.Ordinal)) items.Add(snapshot[key].DeepClone());
-            var ack = await peer.CallAsync("session.tools", new() { ["revision"] = rev, ["items"] = items }, token: lifetime);
-            if (ack["revision"]?.GetValue<long>() != rev) throw new InvalidDataException();
-            lock (gate) confirmed = snapshot;
-        }
-        catch (Exception) { if (!lifetime.IsCancellationRequested) note("工具目录未同步，部分工具可能需下次通话生效"); }
-        finally
-        {
+            long rev;
+            Dictionary<string, JsonObject> snapshot = new() { ["host.hangup"] = hangup };
             lock (gate)
             {
-                syncing = false;
-                if (rev != revision) Schedule();
+                rev = revision;
+                foreach (var s in sources.Values.Where(s => s.Peer != null))
+                    foreach (var item in s.Items) snapshot.Add(item.Key, item.Value);
+            }
+            Exception? error = null;
+            try
+            {
+                var items = new JsonArray();
+                foreach (var key in snapshot.Keys.Order(StringComparer.Ordinal)) items.Add(snapshot[key].DeepClone());
+                var ack = await peer.CallAsync("session.tools", new() { ["revision"] = rev, ["items"] = items },
+                    timeout: AckBudgetMs, token: lifetime);
+                if (ack["revision"]?.GetValue<long>() != rev) throw new InvalidDataException();
+                lock (gate) confirmed = snapshot;
+            }
+            catch (Exception ex) { error = ex; }
+
+            bool backoff = false, giveUp = false;
+            lock (gate)
+            {
+                if (lifetime.IsCancellationRequested) { syncing = false; return; }
+                if (revision != rev) failures = 0; // 确认前目录又变了：按最新快照立即重发，旧确认不回滚
+                else if (error is null) { syncing = false; return; }
+                else if (error is RpcFault { Message: "unsupported_capability" }) { syncing = false; giveUp = true; }
+                else if (failures > 0 && error is RpcFault { Message: "conflict" }) { confirmed = snapshot; syncing = false; return; } // 重试时冲突：首次已被采纳，只是回执迟到
+                else if (++failures > MaxSyncRetries) { syncing = false; giveUp = true; }
+                else backoff = true;
+            }
+            if (giveUp) { note(UnsyncedNote); return; }
+            if (backoff)
+            {
+                try { await Task.Delay(RetryDelayMs, lifetime); }
+                catch (OperationCanceledException) { lock (gate) syncing = false; return; }
             }
         }
     }
