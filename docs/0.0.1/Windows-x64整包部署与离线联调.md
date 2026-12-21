@@ -12,7 +12,7 @@ powershell -NoProfile -File .\scripts\Publish-WinX64.ps1
 
 入口自动调用 `scripts/Pack-WinX64.ps1 -ReleaseName 本次发布名`。校验宿主 FileVersion 与 `Netor.Saynextor.App.csproj` 的 Version 一致，并核对发布时记录的 portable-host.sha256；这是防混包检查，不是签名验证。Atom 发布目录缺清单，取 `src/Animations/Atom/plugin.json`；Moss 使用发布清单，与源码同哈希。两份清单按已审查字节锁定，换行或版本变更须重新核对契约和哈希。每次创建新目录，失败时不要部署未完成目录。
 
-只部署新建的 `outputs/bundle-portable-win-x64-时间戳/Saynextor` 到独立可写目录。按 19 文件白名单复制，禁止包含 settings（含空目录）。不要分发运行过的目录。
+只部署新建的 `outputs/bundle-portable-win-x64-时间戳/Saynextor` 到独立可写目录。按 29 文件白名单复制，禁止包含 settings 或 data（含空目录）。不要分发运行过的目录。
 
 - 根目录 Saynextor.exe 旁保留 av_libglesv2、libHarfBuzzSharp、libSkiaSharp、onnxruntime、SDL2、sherpa-onnx-c-api 六个 DLL；`models/kws-model/` 保持三个 ONNX、tokens.txt 和 en.phone。
 - `plugins/atom/plugin.json` → `win-x64/atom.animation.exe`，入口旁另放前三个图形 DLL。`plugins/moss/plugin.json` → `win-x64/moss.provider.exe`。入口相对各包目录；清单保留其他 RID 声明，仅交付 win-x64。两个包均为 0.0.1、protocolMajor 1，角色分别为 animation、provider。
@@ -20,7 +20,7 @@ powershell -NoProfile -File .\scripts\Publish-WinX64.ps1
 
 ## 静态复核（仓库根目录，无需启动）
 
-核对上级 inventory.csv 的 19 项来源、字节及 SHA-256，宿主与本次发布的 portable-host.sha256 一致，包内不得有 settings。
+核对上级 inventory.csv 的 29 项来源、字节及 SHA-256，宿主与本次发布的 portable-host.sha256 一致，包内不得有 settings 或 data。
 
 ## 离线联调（正式宿主仅限一次性离线 VM）
 

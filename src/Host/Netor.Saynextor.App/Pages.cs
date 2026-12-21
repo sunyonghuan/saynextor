@@ -49,7 +49,7 @@ internal sealed partial class MainWindow
         brand.LetterSpacing = -1;
         brand.VerticalAlignment = VerticalAlignment.Center;
         brand.LineHeight = brand.FontSize * 1.45;
-        var slogan = Copy("与未来对话", 12, Muted);
+        var slogan = Copy("与未来对话的人", 12, Muted);
         slogan.LetterSpacing = 4;
         slogan.Margin = new Thickness(0, 7, 0, 28);
         slogan.Foreground = new SolidColorBrush(Color.Parse("#C6C2E7"));
@@ -306,7 +306,7 @@ internal sealed partial class MainWindow
         var reduce = new CheckBox { MinHeight = 0, Height = 28, Content = "减少动态效果", IsChecked = Prefs.PauseMotion };
         reduce.Click += (_, _) => { Prefs.PauseMotion = reduce.IsChecked == true; Save(); };
         var original = string.Join("；", Prefs.WakeWords);
-        var word = new TextBox { Text = original, PlaceholderText = "你好，未来；小未来" };
+        var word = new TextBox { Text = original, PlaceholderText = "小薇；小薇你好" };
         CompactField(word);
         AutomationProperties.SetName(word, "唤醒词，多个用分号分隔");
         _wakeLabel = Copy(WakeText, 13, Muted);

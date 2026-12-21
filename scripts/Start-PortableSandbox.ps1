@@ -63,7 +63,7 @@ try {
 if ([Diagnostics.FileVersionInfo]::GetVersionInfo($exe).FileVersion -ne $expectedVersion) { throw 'Version' }
     Plain "$PSScriptRoot\$test"
     [IO.File]::Copy("$PSScriptRoot\$test","$share\$test")
-    Verify "$share\$test" '9DAF0C5E43BEBCDD38D7B691320F01705AA5CCFFE28F28E2C6B57082AAD5FE50'
+    Verify "$share\$test" '07CB830F7118C4F7248DA49197DB6B000F9D0FD8B1F46BA967B12D46A2E78133'
     $guest = @"
 `$ErrorActionPreference = 'Stop'
 if (`$env:USERNAME -ne 'WDAGUtilityAccount' -or `$PSScriptRoot -ne 'C:\Acceptance') { throw 'Sandbox only' }

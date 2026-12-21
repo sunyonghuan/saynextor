@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Linq;
 using Netor.Saynextor.Core;
@@ -20,7 +20,7 @@ internal static class WakeTests
                 throw new Exception("Legacy preference incorrectly authorized or lost");
             old.Save();
             if (new LocalSettings(root.FullName).Value.Standby) throw new Exception("Implicit consent");
-            var words = WakeList.Parse(" 小未来；你好，未来;HELLO;hello； ");
+            var words = WakeList.Parse(" 小未来；小薇;HELLO;hello； ");
             if (words.Length != 3) throw new Exception("Separators or duplicates");
             old.Value.WakeWords = words;
             old.Value.Standby = old.Value.WakeConsent = true;
@@ -30,7 +30,7 @@ internal static class WakeTests
                 throw new Exception("Lost opt-in or words");
             var path = Path.Combine(AppContext.BaseDirectory, "kws-model");
             var lines = WakeList.Compile(path, words);
-            if (lines.Length != 3 || !lines[1].EndsWith(" @你好未来", StringComparison.Ordinal))
+            if (lines.Length != 3 || !lines[1].EndsWith(" @小薇", StringComparison.Ordinal))
                 throw new Exception("Phoneme mapping");
             Reject(() => WakeList.Parse("； ;"));
             Reject(() => WakeList.Parse("一;二;三;四;五;六;七;八;九"));

@@ -23,7 +23,7 @@ public sealed class Preferences
         Common?.Instructions ?? legacy?.Instructions);
     public Dictionary<string, VoiceOptions> Voice { get; set; } = new();
     public bool Standby { get; set; }
-    public string WakeWord { get; set; } = "你好，未来";
+    public string WakeWord { get; set; } = "小薇";
     public string[] WakeWords { get; set; } = [];
     public bool WakeConsent { get; set; }
     public bool PauseMotion { get; set; }
@@ -38,7 +38,7 @@ internal partial class SettingsJson : JsonSerializerContext { }
 
 public sealed class LocalSettings
 {
-    public Preferences Value { get; } = new() { WakeWords = ["你好，未来"] };
+    public Preferences Value { get; } = new() { WakeWords = ["小薇"] };
     public string? Warning { get; private set; }
     public string? DirectoryPath { get; }
     private readonly string? _file;
@@ -62,7 +62,7 @@ public sealed class LocalSettings
                     throw new JsonException();
                 bool legacy = data.WakeWords is not { Length: > 0 } || !data.WakeConsent;
                 if (data.WakeWords is not { Length: > 0 })
-                    data.WakeWords = [string.IsNullOrWhiteSpace(data.WakeWord) ? "你好，未来" : data.WakeWord];
+                    data.WakeWords = [string.IsNullOrWhiteSpace(data.WakeWord) ? "小薇" : data.WakeWord];
                 if (legacy || data.WakeWords.Any(string.IsNullOrWhiteSpace))
                 {
                     if (data.Standby) Warning = "已暂停旧版待机偏好，请在设置中重新开启";

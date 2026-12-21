@@ -1,12 +1,12 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <ApplicationIcon>Assets/Saynextor.ico</ApplicationIcon>
     <AssemblyName>Saynextor</AssemblyName>
     <RootNamespace>Netor.Saynextor.App</RootNamespace>
-    <Version>0.0.1</Version>
-    <FileVersion>0.0.1.1</FileVersion>
+    <Version>0.0.2</Version>
+    <FileVersion>0.0.2.0</FileVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <WakeRid>$(RuntimeIdentifier)</WakeRid>

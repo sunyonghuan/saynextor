@@ -1,6 +1,6 @@
-﻿# 看见未来的人 · Saynextor
+﻿# Saynextor · 与未来对话的人
 
-当前版本 **0.0.1**，开发阶段。文档索引：[docs/README.md](docs/README.md)。
+当前版本 **0.0.2**，开发阶段。文档索引：[docs/README.md](docs/README.md)。
 
 - 架构策划与插件协议见 `docs/0.0.1/`。
 - 主程序静态 UI 原型见 `docs/0.0.1/ui/界面原型.html`；界面交互规范见同目录 `页面交互与验收规范.md`。建议使用 TKCode.Arc，但原型尚未接入组件库。
