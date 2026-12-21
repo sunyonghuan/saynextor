@@ -5,7 +5,7 @@
     <PublishAot>true</PublishAot>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../src/Host/Netor.Seenextor.Core/Netor.Seenextor.Core.csproj" />
+    <ProjectReference Include="../../../src/Host/Netor.Saynextor.Core/Netor.Saynextor.Core.csproj" />
     <Compile Include="../VoiceDirectoryTests.cs" Link="VoiceDirectoryTests.cs" />
     <Content Include="../../../models/kws-model/tokens.txt;../../../models/kws-model/en.phone"
              Link="kws-model/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

@@ -1,13 +1,13 @@
 using System.IO.Pipes;
 using System.Text.Json.Nodes;
-using Netor.Seenextor.Animations.Atom;
-using Netor.Seenextor.Core;
-using Netor.Seenextor.PluginRuntime;
+using Netor.Saynextor.Animations.Atom;
+using Netor.Saynextor.Core;
+using Netor.Saynextor.PluginRuntime;
 using static PluginEventBridgeTests;
 
 internal static partial class Program
 {
-    private const string Steps = "SEENEXTOR_TEST_STEPS";
+    private const string Steps = "SAYNEXTOR_TEST_STEPS";
     private static async Task AnswerRecovery(VoiceSession voice)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(45));

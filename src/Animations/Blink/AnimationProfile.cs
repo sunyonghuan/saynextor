@@ -1,5 +1,5 @@
-global using AnimationLayer = Netor.Seenextor.Animations.Blink.EyeLayer;
-namespace Netor.Seenextor.Animations.Atom;
+global using AnimationLayer = Netor.Saynextor.Animations.Blink.EyeLayer;
+namespace Netor.Saynextor.Animations.Atom;
 
 internal static class AnimationProfile
 {

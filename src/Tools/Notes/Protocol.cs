@@ -2,7 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace Netor.Seenextor.Tools.Notes;
+namespace Netor.Saynextor.Tools.Notes;
 
 internal sealed class Fault(string code) : Exception(code)
 {

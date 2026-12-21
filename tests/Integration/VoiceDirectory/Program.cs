@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
-using Netor.Seenextor.Core;
+using Netor.Saynextor.Core;
 
 VoiceDirectoryTests.Run();
 Console.WriteLine("PASS repeated cursor, merge and search");

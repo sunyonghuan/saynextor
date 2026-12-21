@@ -1,5 +1,5 @@
 using System.Text.Json.Nodes;
-using Netor.Seenextor.Animations.Atom;
+using Netor.Saynextor.Animations.Atom;
 using static PluginEventBridgeTests;
 
 internal static class AtomStateTests

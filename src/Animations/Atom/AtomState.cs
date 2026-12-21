@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 
-namespace Netor.Seenextor.Animations.Atom;
+namespace Netor.Saynextor.Animations.Atom;
 
 internal sealed record View(string State, string Connection, double Level, string Text, int? Tools, long WakeUntil, double Output)
 {

@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 
-namespace Netor.Seenextor.Providers.Moss;
+namespace Netor.Saynextor.Providers.Moss;
 
 // The live loop owns this mirror of SDL's FIFO. Never sample a queued tail.
 internal sealed class PlaybackMeter

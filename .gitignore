@@ -26,3 +26,5 @@ Thumbs.db
 
 !/native/win-x64/SDL2.dll
 /releases/
+/src/Tools/Mcp/data/mcp/
+/data/

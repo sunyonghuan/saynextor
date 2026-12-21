@@ -3,13 +3,13 @@ using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Netor.EventHub;
 using Netor.EventHub.Interfaces;
-using Netor.Seenextor.Core;
-using Netor.Seenextor.PluginRuntime;
+using Netor.Saynextor.Core;
+using Netor.Saynextor.PluginRuntime;
 using static PluginEventBridgeTests;
 
 internal static partial class Program
 {
-    private const string Mode = "SEENEXTOR_TEST_EVENT_ROLE";
+    private const string Mode = "SAYNEXTOR_TEST_EVENT_ROLE";
     private static readonly string App = Environment.ProcessPath!;
     private static Plugin Fixture(string role) => new(role, role, "1", App);
 

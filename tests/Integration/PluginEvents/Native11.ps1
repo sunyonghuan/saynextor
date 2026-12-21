@@ -10,7 +10,7 @@ $cache=(Get-Content "$root/src/Animations/Atom/obj/project.assets.json" -Encodin
 if(!(Test-Path "$cache/avalonia.desktop/12.2.0")){throw 'Missing cache'}
 Push-Location $out
 try {
- foreach($dir in 'Providers/Moss','Animations/Atom','Host/Netor.Seenextor.App'){
+ foreach($dir in 'Providers/Moss','Animations/Atom','Host/Netor.Saynextor.App'){
   $name=Split-Path $dir -Leaf
   dotnet publish "$root/src/$dir" -c Release -r win-x64 -p:PublishAot=true -p:NuGetAudit=false "-p:RestoreConfigFile=$out/NuGet.Config" "-p:RestorePackagesPath=$cache" --artifacts-path "$out/build" -o "$out/$name" > "$out/$name.log"
   if($LASTEXITCODE){Get-Content "$out/$name.log" -Tail 8; throw $name}
@@ -20,6 +20,15 @@ try {
 
 python "$PSScriptRoot/Native11.py" $out | Tee-Object "$out/probe.log"
 if($LASTEXITCODE){throw 'RPC smoke failed'}
-$exe = "$out/Netor.Seenextor.App/Seenextor.exe"
-if ([Diagnostics.FileVersionInfo]::GetVersionInfo($exe).FileVersion -ne '0.0.1.1') { throw 'Wrong host version' }
-(Get-FileHash -LiteralPath $exe).Hash | Set-Content "$out/portable-host.sha256" -Encoding ascii
+$exe = "$out/Netor.Saynextor.App/Saynextor.exe"
+$expectedVersion = ([xml](Get-Content -Raw -LiteralPath "$root/src/Host/Netor.Saynextor.App/Netor.Saynextor.App.csproj" -Encoding UTF8)).SelectSingleNode('/Project/PropertyGroup/Version').InnerText + '.0'
+if ([Diagnostics.FileVersionInfo]::GetVersionInfo($exe).FileVersion -ne $expectedVersion) { throw 'Wrong host version' }
+function Get-Sha256([string]$Path) {
+    $algorithm = [Security.Cryptography.SHA256]::Create()
+    try {
+        $stream = [IO.File]::OpenRead($Path)
+        try { return -join ($algorithm.ComputeHash($stream) | ForEach-Object { $_.ToString('X2') }) }
+        finally { $stream.Dispose() }
+    } finally { $algorithm.Dispose() }
+}
+(Get-Sha256 $exe) | Set-Content "$out/portable-host.sha256" -Encoding ascii

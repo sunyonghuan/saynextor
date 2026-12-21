@@ -1,4 +1,4 @@
-namespace Netor.Seenextor.Providers.Moss;
+namespace Netor.Saynextor.Providers.Moss;
 
 internal sealed partial class Live
 {

@@ -1,13 +1,14 @@
 using System.Net.WebSockets;
 using System.Buffers.Binary;
 
-using Netor.Seenextor.Core;
+using Netor.Saynextor.Core;
 
-namespace Netor.Seenextor.Providers.Moss;
+namespace Netor.Saynextor.Providers.Moss;
 
 // One owner for the socket writer, audio devices and run state. One pending receive.
-internal sealed partial class Live(Request start, Action<string, string?, JsonObject> publish)
+internal sealed partial class Live(Request start, Action<string, string?, JsonObject> publish, string? sample = null)
 {
+    private readonly string? sampleText = sample;
     private readonly ClientWebSocket ws = new();
     private readonly Audio audio = new();
     private readonly CancellationTokenSource stop = new();
@@ -100,7 +101,7 @@ internal sealed partial class Live(Request start, Action<string, string?, JsonOb
             await Task.Run(() =>
             {
                 token.ThrowIfCancellationRequested();
-                audio.Start(playbackOnly: probe != null);
+                audio.Start(playbackOnly: probe != null || sampleText != null);
             }, token);
         }
         catch (Exception ex) when (ex is not Fault && ex is not OperationCanceledException)

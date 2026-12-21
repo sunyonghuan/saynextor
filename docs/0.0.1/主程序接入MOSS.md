@@ -1,4 +1,4 @@
-# Seenextor 主程序接入 MOSS Live
+# Saynextor 主程序接入 MOSS Live
 
 本页说明 0.0.1 工作区源码路径。尚未构建、发布、联机或验证设备。参见[契约](contracts/README.md)、[报文](../../src/Protocol/v1/README.md)、[供应商说明](../../src/Providers/Moss/README.md)。
 
@@ -7,14 +7,14 @@
 准备 .NET 10 SDK 和目标平台 NativeAOT 工具链。以下是后续获准发布时的示例命令，本轮未执行。以 Windows x64 为例，在仓库根目录分别发布：
 
 ```powershell
-dotnet publish src/Host/Netor.Seenextor.App -c Release -r win-x64 -o out/host
+dotnet publish src/Host/Netor.Saynextor.App -c Release -r win-x64 -o out/host
 dotnet publish src/Providers/Moss -c Release -r win-x64 -o out/provider
 ```
 
 在 `out/host/plugins/moss/` 创建包。将 `out/provider/plugin.json`（源文件为 [plugin.json](../../src/Providers/Moss/plugin.json)）复制到包根，其余程序及运行依赖复制到对应 RID 子目录。以同架构 SDL2 ≥ 2.0.5 为例：
 
 ```text
-out/host/Seenextor.exe
+out/host/Saynextor.exe
 out/host/plugins/moss/plugin.json
 out/host/plugins/moss/win-x64/moss.provider.exe
 out/host/plugins/moss/win-x64/SDL2.dll
@@ -31,17 +31,17 @@ out/host/plugins/moss/win-x64/SDL2.dll
 
 ## 对照源码与限制
 
-- `src/Host/Netor.Seenextor.PluginRuntime/PluginPeer.cs`、`Rpc.cs`：管道、握手、心跳、关联、取消、限流；控制队列满直接断开，比契约建议的持续 2 秒更保守。未注册反向方法返回 unsupported_method。
-- `src/Host/Netor.Seenextor.Core/VoiceSession.cs`：会话、连接、音量、旧实例隔离；`LocalSettings.cs` 只持久化白名单偏好。
-- `src/Host/Netor.Seenextor.App/ProviderForm.cs`、`VoiceUi.cs`、`Pages.cs`、`SoundRing.cs`：字符串和枚举表单、EventHub 1.2.8 订阅、UI 线程刷新。保留 Arc 标题栏。试听限官方页面有明确 ID 映射的公开样音（见 Provider README）。未实现完整 JSON Schema、唤醒、外部动画或跨进程事件订阅。
+- `src/Host/Netor.Saynextor.PluginRuntime/PluginPeer.cs`、`Rpc.cs`：管道、握手、心跳、关联、取消、限流；控制队列满直接断开，比契约建议的持续 2 秒更保守。未注册反向方法返回 unsupported_method。
+- `src/Host/Netor.Saynextor.Core/VoiceSession.cs`：会话、连接、音量、旧实例隔离；`LocalSettings.cs` 只持久化白名单偏好。
+- `src/Host/Netor.Saynextor.App/ProviderForm.cs`、`VoiceUi.cs`、`Pages.cs`、`SoundRing.cs`：字符串和枚举表单、EventHub 1.2.8 订阅、UI 线程刷新。保留 Arc 标题栏。试听限官方页面有明确 ID 映射的公开样音（见 Provider README）。未实现完整 JSON Schema、唤醒、外部动画或跨进程事件订阅。
 - 后续验收：确认依赖和 AOT 兼容性，检查三平台部署、密钥遮盖与重启隔离、启动中挂断、欢迎语打断、断网和异常退出后重开设备。真实会话需另行授权。
 
 ## 工具调用接入与限制（静态审查）
 
-- 依据 `contracts/工具插件契约.md`、`contracts/RPC基础通信契约.md` 和 `src/Protocol/v1/方法/` 下四个工具 Schema。`src/Host/Netor.Seenextor.App/Pages.cs` 按已启用 ID 选择受信 tools 包，通话时才启动；不把供应商配置发给工具。关闭开关撤销路由并取消在途调用，无法撤销已经产生的副作用。
-- `src/Host/Netor.Seenextor.Core/VoiceSession.cs`、`ToolScope.cs`：每次开会话创建独立目录、调用表及取消域。工具进程通过 PluginPeer 走 hello、主动 tools.catalog、心跳、tool.invoke 和 shutdown；并行握手，不等慢插件。按实例递增 revision，合并限定名全量快照串行同步，确认后才路由。异常退出移除，当前未做自动重启，可重新启用。相同 callId 共用在途任务或已完成结果，冲突拒绝，不跨会话重试；单会话最多记录 4096 次调用。
+- 依据 `contracts/工具插件契约.md`、`contracts/RPC基础通信契约.md` 和 `src/Protocol/v1/方法/` 下四个工具 Schema。`src/Host/Netor.Saynextor.App/Pages.cs` 按已启用 ID 选择受信 tools 包，通话时才启动；不把供应商配置发给工具。关闭开关撤销路由并取消在途调用，无法撤销已经产生的副作用。
+- `src/Host/Netor.Saynextor.Core/VoiceSession.cs`、`ToolScope.cs`：每次开会话创建独立目录、调用表及取消域。工具进程通过 PluginPeer 走 hello、主动 tools.catalog、心跳、tool.invoke 和 shutdown；并行握手，不等慢插件。按实例递增 revision，合并限定名全量快照串行同步，确认后才路由。异常退出移除，当前未做自动重启，可重新启用。相同 callId 共用在途任务或已完成结果，冲突拒绝，不跨会话重试；单会话最多记录 4096 次调用。
 - 参考实现 `src/Tools/Notes`（`notes.tools.exe`，插件 ID `notes`）：`tools` 角色，握手后主动上报静态目录（write / append / read / delete / list），文本落在插件自己的 `data/` 目录，拒绝任何逃出该目录的路径。已通过协议级回归（`Tests/Integration/ToolsLink/notes-protocol-check.py`）和真实 `PluginPeer` 链路测试（`Tests/Integration/ToolsLink`）。打包由 `scripts/Pack-WinX64.ps1` 固定清单哈希。
-- `ToolSchema.cs` 仅支持显式 type、嵌套 properties、required、布尔 additionalProperties、items、enum 及部分注释字段；integer 按 Int64，未支持的约束整批拒绝。`host.hangup` 仅接受空对象。`src/Host/Netor.Seenextor.PluginRuntime/Rpc.cs` 单写循环刷出成功 result 后通知 VoiceSession，核对连接和会话再异步停止。停止中可重放同一挂断结果。处理反向请求不占用读循环，外层剩余时间约束内层 RPC。
+- `ToolSchema.cs` 仅支持显式 type、嵌套 properties、required、布尔 additionalProperties、items、enum 及部分注释字段；integer 按 Int64，未支持的约束整批拒绝。`host.hangup` 仅接受空对象。`src/Host/Netor.Saynextor.PluginRuntime/Rpc.cs` 单写循环刷出成功 result 后通知 VoiceSession，核对连接和会话再异步停止。停止中可重放同一挂断结果。处理反向请求不占用读循环，外层剩余时间约束内层 RPC。
 - `docs/common/MOSS/WSS.md:58–59、236–240、325–353、489–517` 明确支持前台函数。`src/Providers/Moss/ToolRpc.cs`、`Program.cs` 将插件 ID 中短横线转 `_h`、分隔点转 `_d`，例如 `host_dhangup`，只按映射反查；超 64 字符或 128 项拒绝快照。反向命令出队时分配 p:id，按 replyTo、sessionId 和 callId 配对。使用 JsonNode 和基础类型，不新增反射序列化。
 - `Live.cs`、`LiveTools.cs`、`Playback.cs`：启动前的本地确认只表示已接收目录。如指定音色，先等待 `voice_changed` 确认，再配置回答规则，随后单独发 session.update.session.tools，核对 session.updated.data.error 与 data.tools；拒绝或等候超过 2.5 秒不启用工具，继续普通语音，传输故障仍按连接失败处理。通话中整表更新经音频循环发送，超时后禁止继续更新以免误配迟到回执。仅同步函数，未声明后台任务、委派或异步副作用。慢工具可能拖延该轮回答。
 - `response.function_call_arguments.done` 与 `response.done` 的 data.response.output 按 call_id 去重；arguments 是 JSON 字符串，转对象后交宿主校验。无需字幕判断。后台执行、单路写 WebSocket，conversation.item.create 回填 function_call_output，普通结果收到 conversation.item.created 后逐个以 response.call_ids 续答。挂断成功不续答，尽力在 session.close 前写结果，不保证云端已确认。未编译、测试、执行插件或进行真实语音验收；NativeAOT 和并发时序仍需另行验证。

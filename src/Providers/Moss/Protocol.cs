@@ -2,9 +2,9 @@ global using System.Text;
 global using System.Text.Json;
 global using System.Text.Json.Nodes;
 global using System.Threading.Channels;
-global using static Netor.Seenextor.Providers.Moss.Protocol;
+global using static Netor.Saynextor.Providers.Moss.Protocol;
 
-namespace Netor.Seenextor.Providers.Moss;
+namespace Netor.Saynextor.Providers.Moss;
 
 internal sealed class Fault(string code, string? field = null) : Exception(code)
 {

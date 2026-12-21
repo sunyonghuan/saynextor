@@ -1,4 +1,4 @@
-# Seenextor RPC v1 · 报文索引
+# Saynextor RPC v1 · 报文索引
 
 [契约说明](../../../docs/0.0.1/contracts/README.md) · [协议入口](协议入口.schema.json) · [消息信封](消息信封.schema.json) · [错误 payload](错误信息.schema.json) · [事件报文](事件报文.schema.json) · [插件清单](插件清单.schema.json) / [清单示例](样例/插件清单.json)
 

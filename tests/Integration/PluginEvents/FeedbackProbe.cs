@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
-using Netor.Seenextor.Core;
-using Netor.Seenextor.PluginRuntime;
+using Netor.Saynextor.Core;
+using Netor.Saynextor.PluginRuntime;
 using static PluginEventBridgeTests;
 
 internal static partial class Program

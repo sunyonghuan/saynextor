@@ -1,4 +1,4 @@
-# Seenextor 0.0.1 通信契约 · v1 草案
+# Saynextor 0.0.1 通信契约 · v1 草案
 
 [总约定](../插件通信契约.md) · [信封 Schema](../../../src/Protocol/v1/消息信封.schema.json) · [握手与订阅样例](../../../src/Protocol/v1/握手与订阅.jsonl)
 

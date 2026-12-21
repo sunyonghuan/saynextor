@@ -1,5 +1,5 @@
-global using AnimationLayer = Netor.Seenextor.Animations.Atom.ParticleLayer;
-namespace Netor.Seenextor.Animations.Atom;
+global using AnimationLayer = Netor.Saynextor.Animations.Atom.ParticleLayer;
+namespace Netor.Saynextor.Animations.Atom;
 
 internal static class AnimationProfile
 {

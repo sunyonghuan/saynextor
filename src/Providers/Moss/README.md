@@ -1,10 +1,10 @@
 # MOSS Live 语音供应商
 
-`Netor.Seenextor.Providers.Moss` 是 .NET 10 NativeAOT 独立进程，程序集名 `moss.provider`。只在宿主发起语音会话时打开系统默认输入和输出，不负责唤醒。当前交付源代码，未产出或验证二进制包。
+`Netor.Saynextor.Providers.Moss` 是 .NET 10 NativeAOT 独立进程，程序集名 `moss.provider`。只在宿主发起语音会话时打开系统默认输入和输出，不负责唤醒。当前交付源代码，未产出或验证二进制包。
 
 ## 安装布局
 
-按目标 RID 分别发布，打包时把发布目录中的 `plugin.json` 放到包根，把该平台程序与运行库放到 RID 子目录。发布目录本身不能直接当插件目录。程序目录或用户 Seenextor 目录的 `plugins` 下仅保留一份 `moss` 包，例如：
+按目标 RID 分别发布，打包时把发布目录中的 `plugin.json` 放到包根，把该平台程序与运行库放到 RID 子目录。发布目录本身不能直接当插件目录。程序目录或用户 Saynextor 目录的 `plugins` 下仅保留一份 `moss` 包，例如：
 
 ```text
 plugins/moss/plugin.json

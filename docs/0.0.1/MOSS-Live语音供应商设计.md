@@ -1,6 +1,6 @@
 # MOSS Live 语音供应商专项设计 · 0.0.1
 
-[项目与安装](../../src/Providers/Moss/README.md) · [契约](contracts/README.md) · [v1 schema](../../src/Protocol/v1/README.md) · [Host 发现](../../src/Host/Netor.Seenextor.PluginRuntime/PluginCatalog.cs)
+[项目与安装](../../src/Providers/Moss/README.md) · [契约](contracts/README.md) · [v1 schema](../../src/Protocol/v1/README.md) · [Host 发现](../../src/Host/Netor.Saynextor.PluginRuntime/PluginCatalog.cs)
 
 ## 依据与边界
 

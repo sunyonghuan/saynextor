@@ -5,9 +5,9 @@ using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
-using Netor.Seenextor.PluginRuntime;
+using Netor.Saynextor.PluginRuntime;
 
-namespace Netor.Seenextor.Animations.Atom;
+namespace Netor.Saynextor.Animations.Atom;
 
 public sealed class AtomApp : Application
 {

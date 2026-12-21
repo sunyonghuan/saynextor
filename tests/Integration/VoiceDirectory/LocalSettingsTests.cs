@@ -2,7 +2,7 @@ using System.Text.Json.Nodes;
 using System;
 using System.IO;
 using System.Text.Json;
-using Netor.Seenextor.Core;
+using Netor.Saynextor.Core;
 
 internal static class LocalSettingsTests
 {
@@ -41,7 +41,7 @@ internal static class LocalSettingsTests
             catch (InvalidDataException) { continue; }
             throw new Exception("Invalid required list accepted");
         }
-        var root = Directory.CreateTempSubdirectory("seenextor-prefs-");
+        var root = Directory.CreateTempSubdirectory("saynextor-prefs-");
         try
         {
             var other = root.CreateSubdirectory("other");

@@ -2,14 +2,18 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Avalonia;
 
-namespace Netor.Seenextor.Animations.Core;
+namespace Netor.Saynextor.Animations.Core;
 
 // Persist the screen-pixel anchor, not the top left of the expanding caption.
 internal sealed class WindowPosition(string id)
 {
+    // The host executable was renamed to Saynextor; keep the old probes so a leftover
+    // Saynextor host still resolves the shared data/<id>/config.json location.
     private static bool BesideHost(string root) =>
-        File.Exists(Path.Combine(root, OperatingSystem.IsWindows() ? "Seenextor.exe" : "Seenextor")) ||
-        File.Exists(Path.Combine(root, "Seenextor.dll"));
+        File.Exists(Path.Combine(root, OperatingSystem.IsWindows() ? "Saynextor.exe" : "Saynextor")) ||
+        File.Exists(Path.Combine(root, "Saynextor.dll")) ||
+        File.Exists(Path.Combine(root, OperatingSystem.IsWindows() ? "Saynextor.exe" : "Saynextor")) ||
+        File.Exists(Path.Combine(root, "Saynextor.dll"));
 
     private readonly string file = BesideHost(AppContext.BaseDirectory)
         ? Path.Combine(AppContext.BaseDirectory, "data", id, "config.json")

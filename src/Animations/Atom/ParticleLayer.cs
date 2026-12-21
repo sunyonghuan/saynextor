@@ -4,7 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using static System.Math;
 
-namespace Netor.Seenextor.Animations.Atom;
+namespace Netor.Saynextor.Animations.Atom;
 
 internal sealed class ParticleLayer : Control
 {

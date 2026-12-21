@@ -1,7 +1,7 @@
 ﻿using System;
 using System.IO;
 using System.Linq;
-using Netor.Seenextor.Core;
+using Netor.Saynextor.Core;
 
 internal static class WakeTests
 {

@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../src/Host/Netor.Seenextor.PluginRuntime/Netor.Seenextor.PluginRuntime.csproj" />
-    <Compile Include="../../../src/Host/Netor.Seenextor.Core/ToolSchema.cs" Link="ToolSchema.cs" />
+    <ProjectReference Include="../../../src/Host/Netor.Saynextor.PluginRuntime/Netor.Saynextor.PluginRuntime.csproj" />
+    <Compile Include="../../../src/Host/Netor.Saynextor.Core/ToolSchema.cs" Link="ToolSchema.cs" />
   </ItemGroup>
 </Project>

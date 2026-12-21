@@ -7,19 +7,27 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 if (!$DisposableOfflineVM -or $env:OS -ne 'Windows_NT') { throw 'Requires a fresh offline VM with recording devices disabled' }
-$local = [Environment]::GetFolderPath('LocalApplicationData')
-if (!$local -or (Test-Path -LiteralPath "$local/Seenextor")) { throw 'Requires a clean disposable profile' }
+# This script is copied alone into the sandbox, so the helper is inlined.
+function Get-Sha256([string]$Path) {
+    $algorithm = [Security.Cryptography.SHA256]::Create()
+    try {
+        $stream = [IO.File]::OpenRead($Path)
+        try { return -join ($algorithm.ComputeHash($stream) | ForEach-Object { $_.ToString('X2') }) }
+        finally { $stream.Dispose() }
+    } finally { $algorithm.Dispose() }
+}
 $source = (Get-Item -LiteralPath $Bundle).FullName
+if ((Test-Path -LiteralPath "$source/settings") -or (Test-Path -LiteralPath "$source/data/plugins")) { throw 'Requires a clean bundle' }
 $csv = Join-Path (Split-Path $source) inventory.csv
-if ((Get-FileHash -LiteralPath $csv).Hash -ne $InventoryHash) { throw 'Wrong inventory' }
+if ((Get-Sha256 $csv) -ne $InventoryHash) { throw 'Wrong inventory' }
 $rows = @(Import-Csv -LiteralPath $csv -Encoding UTF8)
-if ($rows.Count -ne 19) { throw 'Expected 19 files' }
+if ($rows.Count -ne 29) { throw 'Expected 29 files' }
 function Check-File($path) {
     if ([IO.File]::GetAttributes($path) -band [IO.FileAttributes]::ReparsePoint) { throw "Link: $path" }
 }
 function Assert-Clean {
-    if ((Test-Path -LiteralPath "$local/Seenextor") -or (Test-Path -LiteralPath "$source/settings")) { throw 'Unexpected settings or user plugins' }
-    if (Get-Process -Name Seenextor,atom.animation,moss.provider -ErrorAction SilentlyContinue) { throw 'Unexpected running processes' }
+    if ((Test-Path -LiteralPath "$source/settings") -or (Test-Path -LiteralPath "$source/data/plugins")) { throw 'Unexpected settings or user plugins' }
+    if (Get-Process -Name Saynextor,atom.animation,moss.provider -ErrorAction SilentlyContinue) { throw 'Unexpected running processes' }
 }
 Assert-Clean
 Check-File $source
@@ -29,17 +37,18 @@ try {
     foreach ($row in $rows) {
         $from = $source
         foreach ($part in $row.Path.Split('/')) {
-            if ($part -notmatch '^[a-z0-9_-][a-z0-9._-]*$' -or $part.EndsWith('.') -or $part -eq 'settings') { throw 'Unsafe inventory path' }
+            if ($part -notmatch '^[a-z0-9_-][a-z0-9._-]*$' -or $part.EndsWith('.') -or $part -in 'settings','data') { throw 'Unsafe inventory path' }
             $from = Join-Path $from $part
             Check-File $from
         }
         $to = Join-Path $app $row.Path
         [IO.Directory]::CreateDirectory((Split-Path $to)) | Out-Null
         [IO.File]::Copy($from,$to,$false)
-        if ((Get-FileHash -LiteralPath $to).Hash -ne $row.SHA256) { throw $row.Path }
+        if ((Get-Sha256 $to) -ne $row.SHA256) { throw $row.Path }
     }
-    $exe = Join-Path $app Seenextor.exe
-    if ([Diagnostics.FileVersionInfo]::GetVersionInfo($exe).FileVersion -ne '0.0.1.1') { throw 'Wrong version' }
+    $exe = Join-Path $app Saynextor.exe
+    $expectedVersion = (Get-Content -LiteralPath "$source/plugins/atom/plugin.json" -Raw -Encoding UTF8 | ConvertFrom-Json).version + '.0'
+    if ([Diagnostics.FileVersionInfo]::GetVersionInfo($exe).FileVersion -ne $expectedVersion) { throw 'Wrong version' }
     $prefs = Join-Path $app 'settings/settings.json'
     foreach ($phase in 1,2) {
         Assert-Clean

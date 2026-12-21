@@ -12,6 +12,6 @@ Install-Sdl $rid $outDir
 foreach ($id in $projects.Keys) {
     if ($id -ne 'app') { Publish-Component $id $rid $outDir Debug $manifests[$id].version $false }
 }
-$exe = if ($rid.StartsWith('win-')) { 'Seenextor.exe' } else { 'Seenextor' }
+$exe = if ($rid.StartsWith('win-')) { 'Saynextor.exe' } else { 'Saynextor' }
 Write-Host "Debug: $outDir"
 if (!$NoLaunch) { Start-Process -FilePath (Join-Path $outDir $exe) -WorkingDirectory $outDir }

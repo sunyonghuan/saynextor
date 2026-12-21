@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 
-namespace Netor.Seenextor.Providers.Moss;
+namespace Netor.Saynextor.Providers.Moss;
 
 internal sealed partial class Program
 {

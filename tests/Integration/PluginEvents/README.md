@@ -56,7 +56,7 @@ if ($LASTEXITCODE -ne 0) { throw '离线联合验收失败' }
 
 仓库根目录执行 `./tests/Integration/PluginEvents/Native11.ps1`，依赖本机 .NET SDK、C++ 工具链、Python 3 和 Atom 的 obj/project.assets.json 所指缓存。脚本清空包源，在 outputs/rpc11-portable-时间戳 下独立发布三个 Release 产物，再以 Native11.py 启动两插件。只复测可执行 `python tests/Integration/PluginEvents/Native11.py outputs/rpc11-20261220-051901`。检查各项目日志和 probe.log。
 
-- 历史通过目录（旧宿主，不可用于新设置验收） `outputs/rpc11-20261220-051901`：Netor.Seenextor.App/Seenextor.exe、Moss/moss.provider.exe、Atom/atom.animation.exe。
+- 历史通过目录（旧宿主，不可用于新设置验收） `outputs/rpc11-20261220-051901`：Netor.Saynextor.App/Saynextor.exe、Moss/moss.provider.exe、Atom/atom.animation.exe。
 - MOSS 1.1 hello、provider.describe（核对身份、版本、能力和配置声明）、ping、shutdown 均通过，退出 0。不发配置或会话命令。
 - 微元首次发布在 hello 后 EOF。AtomState.FeedbackTopics 的 Add<string> 引发 IL2026/IL3050；改用 JsonNode 重载后重新发布，1.1 协商 events.initialSnapshot，插件主动订阅七主题。返回 revision 7 空闲快照，发送 8–13 合成增量（无会话 wake.detected、四次状态、speaking 下 audio.output.level）。快照和增量之后分别 ping 成功，shutdown 退出 0。验证协议处理与存活，不断言内部电平或视觉表现。
 - 旧版 MainWindow 当时从 LocalApplicationData 加载 LocalSettings，无法确认隔离及关闭唤醒和自动连接，故不启动正式 Host。独立宿主不访问用户设置、密钥、麦克风或计费上游；未覆盖正式宿主路由和真实语音链路。

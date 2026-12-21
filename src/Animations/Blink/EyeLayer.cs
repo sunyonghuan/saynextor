@@ -4,7 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using static System.Math;
 
-namespace Netor.Seenextor.Animations.Blink;
+namespace Netor.Saynextor.Animations.Blink;
 
 internal sealed class EyeLayer : Control
 {

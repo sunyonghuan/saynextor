@@ -1,4 +1,4 @@
-using Netor.Seenextor.Core;
+using Netor.Saynextor.Core;
 
 // Pure in-memory state machine checks. No files, no timing: Observe() is driven
 // directly with a fake clock via the internal TestHook.
@@ -6,7 +6,7 @@ internal static class UsageRecorderTests
 {
     public static void Run()
     {
-        string root = Path.Combine(Path.GetTempPath(), "seenextor-usage-" + Guid.NewGuid().ToString("N"));
+        string root = Path.Combine(Path.GetTempPath(), "saynextor-usage-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
         {
@@ -66,7 +66,7 @@ internal static class UsageRecorderTests
             Check(torn.Sessions == 3, "torn trailing line skipped");
 
             // 6. Provider filter, breakdown and picker.
-            var root2 = Path.Combine(Path.GetTempPath(), "seenextor-usage-" + Guid.NewGuid().ToString("N"));
+            var root2 = Path.Combine(Path.GetTempPath(), "saynextor-usage-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root2);
             try
             {

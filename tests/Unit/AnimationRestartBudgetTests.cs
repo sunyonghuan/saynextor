@@ -1,4 +1,4 @@
-﻿using Netor.Seenextor.App;
+﻿using Netor.Saynextor.App;
 using static PluginEventBridgeTests;
 
 internal static class AnimationRestartBudgetTests

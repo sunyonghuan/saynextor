@@ -1,6 +1,6 @@
 ﻿# Windows Sandbox 离线双启动（正式宿主 0.0.1.1）
 
-在可信 Windows x64 电脑上保留仓库相对布局：scripts 下的 Start-PortableSandbox.ps1、Test-PortableWinX64.ps1 和 outputs/bundle-portable-win-x64-20261220-110440-970 下的 inventory.csv、Seenextor 原包。不要带旧配置。使用 64 位 Windows PowerShell，在仓库根目录执行：
+在可信 Windows x64 电脑上保留仓库相对布局：scripts 下的 Start-PortableSandbox.ps1、Test-PortableWinX64.ps1 和 outputs/bundle-portable-win-x64-20261220-110440-970 下的 inventory.csv、Saynextor 原包。不要带旧配置。使用 64 位 Windows PowerShell，在仓库根目录执行：
 
 ```powershell
 # 仅预检、复制核验、生成并解析脚本和 XML 后清理；不启动任何桌面程序

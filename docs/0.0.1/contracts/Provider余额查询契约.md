@@ -49,7 +49,7 @@ Key 模式不发另三条，误调返回 `unsupported_capability`，不模拟登
 
 ## 查询返回类型
 
-查询成功结果为 Seenextor **内部**快照，非 MOSS 响应示例：
+查询成功结果为 Saynextor **内部**快照，非 MOSS 响应示例：
 
 |字段|约束|
 |---|---|

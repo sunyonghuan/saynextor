@@ -6,6 +6,7 @@ Set-StrictMode -Version Latest
 if ($env:OS -ne 'Windows_NT' -or ![Environment]::Is64BitProcess) { throw 'Use x64 Windows PowerShell' }
 $repo = Split-Path $PSScriptRoot
 $pack = Get-Item -LiteralPath "$PSScriptRoot/Pack-WinX64.ps1"
+. (Join-Path $PSScriptRoot 'sha256.ps1')
 $dotnet = (Get-Command dotnet.exe -CommandType Application | Select-Object -First 1).Source
 if (!$PackageCache) { $PackageCache = Join-Path $env:USERPROFILE '.nuget/packages' }
 $cache = (Get-Item -LiteralPath $PackageCache).FullName
@@ -19,11 +20,12 @@ Write-Host "Release: $out"
 $config = Join-Path $out NuGet.Config
 Set-Content -LiteralPath $config -Encoding ASCII -Value '<configuration><packageSources><clear/></packageSources></configuration>'
 $projects = [ordered]@{
-    'Netor.Seenextor.App' = 'Host/Netor.Seenextor.App/Netor.Seenextor.App.csproj'
-    Moss = 'Providers/Moss/Netor.Seenextor.Providers.Moss.csproj'
-    Atom = 'Animations/Atom/Netor.Seenextor.Animations.Atom.csproj'
-    Blink = 'Animations/Blink/Netor.Seenextor.Animations.Blink.csproj'
-    Notes = 'Tools/Notes/Netor.Seenextor.Tools.Notes.csproj'
+    'Netor.Saynextor.App' = 'Host/Netor.Saynextor.App/Netor.Saynextor.App.csproj'
+    Moss = 'Providers/Moss/Netor.Saynextor.Providers.Moss.csproj'
+    Atom = 'Animations/Atom/Netor.Saynextor.Animations.Atom.csproj'
+    Blink = 'Animations/Blink/Netor.Saynextor.Animations.Blink.csproj'
+    Notes = 'Tools/Notes/Netor.Saynextor.Tools.Notes.csproj'
+    Mcp = 'Tools/Mcp/Netor.Saynextor.Tools.Mcp.csproj'
 }
 $offline = @{
     DOTNET_CLI_TELEMETRY_OPTOUT='1'
@@ -48,11 +50,12 @@ try {
     Pop-Location
     foreach ($key in $before.Keys) { [Environment]::SetEnvironmentVariable($key, $before[$key]) }
 }
-$exe = "$out/Netor.Seenextor.App/Seenextor.exe"
-if ([Diagnostics.FileVersionInfo]::GetVersionInfo($exe).FileVersion -ne '0.0.1.1') { throw 'Wrong host version' }
-if ((Get-FileHash -LiteralPath "$repo/src/Providers/Moss/plugin.json").Hash -ne
-    (Get-FileHash -LiteralPath "$out/Moss/plugin.json").Hash) { throw 'Moss manifest mismatch' }
-(Get-FileHash -LiteralPath $exe).Hash | Set-Content -LiteralPath "$out/portable-host.sha256" -Encoding ASCII
+$exe = "$out/Netor.Saynextor.App/Saynextor.exe"
+$expectedVersion = ([xml](Get-Content -Raw -LiteralPath "$repo/src/Host/Netor.Saynextor.App/Netor.Saynextor.App.csproj" -Encoding UTF8)).SelectSingleNode('/Project/PropertyGroup/Version').InnerText + '.0'
+if ([Diagnostics.FileVersionInfo]::GetVersionInfo($exe).FileVersion -ne $expectedVersion) { throw 'Wrong host version' }
+if ((Get-Sha256 "$repo/src/Providers/Moss/plugin.json") -ne
+    (Get-Sha256 "$out/Moss/plugin.json")) { throw 'Moss manifest mismatch' }
+(Get-Sha256 $exe) | Set-Content -LiteralPath "$out/portable-host.sha256" -Encoding ASCII
 & $pack.FullName -ReleaseName $name
 
 

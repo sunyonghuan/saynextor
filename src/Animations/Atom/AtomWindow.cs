@@ -2,12 +2,12 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Threading;
-using Netor.Seenextor.Animations.Core;
+using Netor.Saynextor.Animations.Core;
 using Avalonia.Media;
 using Avalonia.Media.TextFormatting;
 using static System.Math;
 
-namespace Netor.Seenextor.Animations.Atom;
+namespace Netor.Saynextor.Animations.Atom;
 
 internal sealed class AtomWindow : Window
 {

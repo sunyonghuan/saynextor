@@ -18,8 +18,8 @@ def patch(path, old, new):
 
 PROBE = r'''
 using System.Diagnostics;
-using Netor.Seenextor.PluginRuntime;
-namespace Netor.Seenextor.App;
+using Netor.Saynextor.PluginRuntime;
+namespace Netor.Saynextor.App;
 internal sealed partial class MainWindow
 {
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -98,10 +98,10 @@ internal sealed partial class MainWindow
 def run(native, tmp):
     shutil.copy(ROOT/'Directory.Build.props', tmp)
     shutil.copytree(ROOT/'src/Host', tmp/'src/Host', ignore=shutil.ignore_patterns('obj', 'bin', 'settings'))
-    app = tmp/'src/Host/Netor.Seenextor.App'
-    peer = tmp/'src/Host/Netor.Seenextor.PluginRuntime/PluginPeer.cs'
+    app = tmp/'src/Host/Netor.Saynextor.App'
+    peer = tmp/'src/Host/Netor.Saynextor.PluginRuntime/PluginPeer.cs'
     # Keep the production LocalSettings constructor; isolate only the user plugin root.
-    patch(app/'MainWindow.cs', 'Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)',
+    patch(app/'MainWindow.cs', 'Path.Combine(AppContext.BaseDirectory, "data", "plugins")',
           'Path.Combine(AppContext.BaseDirectory, "test-user")')
     patch(app/'VoiceUi.cs', 'bool complete = false;',
           'Opened += (_, _) => _ = VerifyHost(); bool complete = false;')
@@ -130,7 +130,7 @@ def run(native, tmp):
     (local/'settings.json').write_text('{"standby":false,"wakeConsent":false,"animationId":"atom"}')
     env = {k: os.environ[k] for k in ('SystemRoot', 'WINDIR', 'PATH', 'TEMP', 'TMP')}
     for case in ('exit', 'budget'):
-        result = subprocess.run([out/'Seenextor.exe'], cwd=work, env=dict(env, CASE=case),
+        result = subprocess.run([out/'Saynextor.exe'], cwd=work, env=dict(env, CASE=case),
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=45)
         log = result.stdout.decode('utf-8', errors='replace')
         print(log.encode('ascii', 'backslashreplace').decode(), flush=True)

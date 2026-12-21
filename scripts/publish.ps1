@@ -7,7 +7,9 @@ param(
     [Alias('h','?')][switch]$Help
 )
 . "$PSScriptRoot/build-common.ps1"
-$short = @{ host='app'; main='app'; saynext='app'; a='atom'; b='blink'; m='moss'; n='notes' }
+$latest = Get-LatestVersion
+$nextVersion = Get-NextVersion
+$short = @{ host='app'; main='app'; saynextor='app'; saynext='app'; a='atom'; b='blink'; m='moss'; n='notes' }
 if ($Help) {
     Write-Host @"
 用法: publish.cmd [-Platform 平台列表] [-Project 项目列表] [-Version x.y.z] [-Aot] [-Help]
@@ -15,7 +17,8 @@ if ($Help) {
   -j, -Project    默认 all: $($projects.Keys -join ',')
                   host=app, a=atom, b=blink, m=moss, n=notes
                   分组: animation, provider, tools
-  -v, -Version    默认 $defaultVersion，范围 0..65534，写入程序集及插件清单
+  -v, -Version    省略时自动取最高已发布版本（含 csproj 默认版本）补丁号 +1，当前为 $nextVersion；
+                  指定时范围 0..65534，写入程序集及插件清单
   -Aot            默认开启 Native AOT，异平台使用 PublishAotCross.Tools
   -h, -Help       只显示帮助
   输出: releases/<版本>/<RID>/，单插件仅更新 plugins/<id>/
@@ -24,7 +27,7 @@ if ($Help) {
 "@
     return
 }
-if (!$Version) { $Version = $defaultVersion }
+if (!$Version) { $Version = $nextVersion }
 if ($Version -notmatch '^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$' -or
     @($Version.Split('.') | Where-Object { [int]$_ -gt 65534 }).Count) { throw 'Expected version x.y.z (0..65534)' }
 $targets = @()
@@ -44,6 +47,9 @@ foreach ($part in ($Project -split ',')) {
         $selected += @($manifests.Keys | Where-Object { $manifests[$_].role -eq $key })
     } else { throw "Unknown project: '$part'. Use -Help." }
 }
+if ([version]$Version -le $latest) {
+    throw "Version $Version is not newer than published version $latest; omit -Version to publish $nextVersion"
+}
 $targets = @($targets | Select-Object -Unique)
 if (!$targets.Count -or !$selected.Count) { throw 'Nothing selected' }
 if (!$Aot) { throw 'Release packages require Native AOT.' }
@@ -54,7 +60,7 @@ foreach ($rid in $targets) {
     try {
         foreach ($id in $projects.Keys) {
             if ($id -notin $selected) { continue }
-            $raw = Join-Path ([IO.Path]::GetTempPath()) "saynext-$([guid]::NewGuid().ToString('N'))"
+            $raw = Join-Path ([IO.Path]::GetTempPath()) "saynextor-$([guid]::NewGuid().ToString('N'))"
             try {
                 Publish-Component $id $rid $raw Release $Version $true
                 Copy-NativePackage $id $rid $raw $bundle
@@ -74,3 +80,5 @@ foreach ($rid in $targets) {
         if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
     }
 }
+Set-DefaultVersion $Version
+Write-Host "Version $Version recorded in $app"

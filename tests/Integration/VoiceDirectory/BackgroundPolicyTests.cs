@@ -1,5 +1,5 @@
 using System;
-using Netor.Seenextor.Core;
+using Netor.Saynextor.Core;
 
 internal static class BackgroundPolicyTests
 {

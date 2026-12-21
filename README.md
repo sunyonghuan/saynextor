@@ -1,4 +1,4 @@
-﻿# 看见未来的人 · Seenextor
+﻿# 看见未来的人 · Saynextor
 
 当前版本 **0.0.1**，开发阶段。文档索引：[docs/README.md](docs/README.md)。
 

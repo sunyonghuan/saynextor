@@ -1,0 +1,14 @@
+{
+  "id": "mcp",
+  "role": "tools",
+  "version": "0.0.1",
+  "protocolMajor": 1,
+  "entrypoints": {
+    "win-x64": "win-x64/mcp.tools.exe",
+    "win-arm64": "win-arm64/mcp.tools.exe",
+    "linux-x64": "linux-x64/mcp.tools",
+    "linux-arm64": "linux-arm64/mcp.tools",
+    "osx-x64": "osx-x64/mcp.tools",
+    "osx-arm64": "osx-arm64/mcp.tools"
+  }
+}

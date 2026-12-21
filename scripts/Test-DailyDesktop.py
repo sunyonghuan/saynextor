@@ -1,4 +1,4 @@
-﻿"""本机桌面检查：只操作本次副本；强制收尾不代表托盘正常退出。"""
+"""本机桌面检查：只操作本次副本；强制收尾不代表托盘正常退出。"""
 import csv,hashlib,os,shutil,tempfile,subprocess,json,time
 from pathlib import Path
 import win32gui as w, win32process as wp,win32api,psutil
@@ -38,20 +38,22 @@ digest=lambda f: hashlib.sha256(f.read_bytes()).hexdigest().upper()
 check(digest(manifest)=='53B09C81CC0C82D828D49DC2EB044036088E3D51B13AA1E8C77D48CAAFB18480')
 rows=list(csv.DictReader(manifest.open(encoding='utf-8-sig')))
 check(len(rows)==19)
-local=Path(shell.SHGetFolderPath(0,shellcon.CSIDL_LOCAL_APPDATA,None,0))/'Seenextor/plugins'
-with tempfile.TemporaryDirectory(prefix='SeenextorDaily-') as tmp:
-    app=Path(tmp)/'Seenextor'
+with tempfile.TemporaryDirectory(prefix='SaynextorDaily-') as tmp:
+    app=Path(tmp)/'Saynextor'
+    local=app/'data/plugins'
     for row in rows:
-        src=base/'Seenextor'/row['Path']
+        src=base/'Saynextor'/row['Path']
         dst=app/row['Path']
         check(src.resolve()==src and digest(src)==row['SHA256'])
         dst.parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(src,dst)
         check(digest(dst)==row['SHA256'])
-    exe=app/'Seenextor.exe'
+    exe=app/'Saynextor.exe'
     ver=win32api.GetFileVersionInfo(str(exe),'\\')
-    print(tmp,'19/19',ver['FileVersionMS'],ver['FileVersionLS'])
-    check((ver['FileVersionMS'],ver['FileVersionLS'])==(0,65537))
+    expected=list(map(int,(json.loads((app/'plugins/atom/plugin.json').read_text(encoding='utf-8'))['version']+'.0').split('.')))
+    want=((expected[0]<<16)|expected[1],(expected[2]<<16)|expected[3])
+    print(tmp,'19/19',ver['FileVersionMS'],ver['FileVersionLS'],'expected',want)
+    check((ver['FileVersionMS'],ver['FileVersionLS'])==want)
     pref=app/'settings/settings.json'
     check(not pref.exists())
     env={k:v for k,v in os.environ.items() if k.upper() in ('SYSTEMROOT','WINDIR','TEMP','TMP','USERPROFILE','LOCALAPPDATA','APPDATA','COMSPEC')}
@@ -67,7 +69,7 @@ with tempfile.TemporaryDirectory(prefix='SeenextorDaily-') as tmp:
             time.sleep(3)
             proc=psutil.Process(p.pid)
             print(n,p.pid,proc.cwd(),visible(p.pid))
-            h=next(a for a,t,_,v in windows(p.pid) if v and t=='Seenextor')
+            h=next(a for a,t,_,v in windows(p.pid) if v and t=='Saynextor')
             if n==1:
                 try: choose(h)
                 except Exception as err:

@@ -2,9 +2,9 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
-using static Netor.Seenextor.Tools.Notes.Protocol;
+using static Netor.Saynextor.Tools.Notes.Protocol;
 
-namespace Netor.Seenextor.Tools.Notes;
+namespace Netor.Saynextor.Tools.Notes;
 
 internal sealed partial class Program
 {

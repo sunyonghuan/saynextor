@@ -1,8 +1,8 @@
-﻿#requires -Version 5.1
+#requires -Version 5.1
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $repo = Split-Path -Parent $PSScriptRoot
-$app = Join-Path $repo 'src/Host/Netor.Seenextor.App/Netor.Seenextor.App.csproj'
+$app = Join-Path $repo 'src/Host/Netor.Saynextor.App/Netor.Saynextor.App.csproj'
 $appXml = [xml](Get-Content -Raw -LiteralPath $app -Encoding UTF8)
 $framework = $appXml.SelectSingleNode('/Project/PropertyGroup/TargetFramework').InnerText
 $defaultVersion = $appXml.SelectSingleNode('/Project/PropertyGroup/Version').InnerText
@@ -24,6 +24,48 @@ foreach ($group in 'Providers','Animations','Tools') {
     }
 }
 
+# Highest version already published: max of the csproj Version (last published) and releases/<x.y.z>.
+function Get-LatestVersion {
+    $best = [version]$defaultVersion
+    $root = Join-Path $repo 'releases'
+    if (Test-Path -LiteralPath $root -PathType Container) {
+        foreach ($dir in Get-ChildItem -LiteralPath $root -Directory) {
+            if ($dir.Name -match '^(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})\.(0|[1-9][0-9]{0,4})$') {
+                $candidate = [version]$dir.Name
+                if ($candidate -gt $best) { $best = $candidate }
+            }
+        }
+    }
+    return $best
+}
+
+# Automatic version for an unspecified publish: patch + 1 over the latest published version.
+function Get-NextVersion {
+    $latest = Get-LatestVersion
+    if ($latest.Build -ge 65534) { throw "Latest version $latest cannot auto-increment to a valid x.y.z (0..65534)" }
+    return "$($latest.Major).$($latest.Minor).$($latest.Build + 1)"
+}
+
+# Record the published version into the app csproj so the sequence survives a clean checkout.
+# FileVersion uses the four-part x.y.z.0 form that Publish-Component writes for Release.
+function Set-DefaultVersion([string]$Version) {
+    $content = [IO.File]::ReadAllText($app)
+    $versionPattern = '(<Version>)[^<]*(</Version>)'
+    $filePattern = '(<FileVersion>)[^<]*(</FileVersion>)'
+    if (![regex]::IsMatch($content, $versionPattern) -or ![regex]::IsMatch($content, $filePattern)) {
+        throw "Missing <Version> or <FileVersion> in $app"
+    }
+    $updated = [regex]::Replace($content, $versionPattern, "`${1}$Version`${2}")
+    $updated = [regex]::Replace($updated, $filePattern, "`${1}$Version.0`${2}")
+    if ($updated -cne $content) { [IO.File]::WriteAllText($app, $updated, [Text.UTF8Encoding]::new($false)) }
+}
+
+# Host FileVersion expected from the app csproj for packages produced by this checkout.
+function Get-ExpectedHostFileVersion {
+    $xml = [xml](Get-Content -Raw -LiteralPath $app -Encoding UTF8)
+    $version = $xml.SelectSingleNode('/Project/PropertyGroup/Version').InnerText
+    return "$version.0"
+}
 function Invoke-Sdk([string[]]$Arguments) {
     & dotnet @Arguments
     if ($LASTEXITCODE -ne 0) { throw "dotnet failed ($LASTEXITCODE): $($Arguments -join ' ')" }
@@ -35,6 +77,17 @@ function Get-LocalRid {
     $rid = "$os-$arch"
     if ($rid -notin $platforms) { throw "Unsupported local platform: $rid" }
     return $rid
+}
+
+# SHA256 without Get-FileHash: that cmdlet comes from Microsoft.PowerShell.Utility,
+# which is missing when module auto-loading or PSModulePath is restricted.
+function Get-Sha256([string]$Path) {
+    $algorithm = [Security.Cryptography.SHA256]::Create()
+    try {
+        $stream = [IO.File]::OpenRead($Path)
+        try { return -join ($algorithm.ComputeHash($stream) | ForEach-Object { $_.ToString('x2') }) }
+        finally { $stream.Dispose() }
+    } finally { $algorithm.Dispose() }
 }
 
 # Ultz.Native.SDL ships a universal Mach-O library and separate PE/ELF binaries.
@@ -49,13 +102,13 @@ function Get-SdlPackage {
         try {
             $ProgressPreference = 'SilentlyContinue'
             Invoke-WebRequest -UseBasicParsing -Uri "https://api.nuget.org/v3-flatcontainer/ultz.native.sdl/2.32.10/$name" -OutFile $tmp -TimeoutSec 120
-            if ((Get-FileHash -LiteralPath $tmp -Algorithm SHA256).Hash -ne $sha) { throw 'SDL2 download checksum mismatch' }
+            if ((Get-Sha256 $tmp) -ne $sha) { throw 'SDL2 download checksum mismatch' }
             [IO.File]::Move($tmp,$package)
         } finally {
             if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force }
         }
     }
-    if ((Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash -ne $sha) { throw "Invalid SDL2 package: $package" }
+    if ((Get-Sha256 $package) -ne $sha) { throw "Invalid SDL2 package: $package" }
     return $package
 }
 
@@ -81,7 +134,7 @@ function Install-Sdl([string]$Rid, [string]$Destination) {
 }
 function Publish-Component([string]$Id,[string]$Rid,[string]$Output,[string]$Configuration,[string]$ReleaseVersion,[bool]$Native) {
     $dest = $Output
-    $exe = if ($Rid.StartsWith('win-')) { 'Seenextor.exe' } else { 'Seenextor' }
+    $exe = if ($Rid.StartsWith('win-')) { 'Saynextor.exe' } else { 'Saynextor' }
     if ($Id -ne 'app') {
         $manifest = $manifests[$Id]
         $package = "$Output/plugins/$Id"
@@ -123,7 +176,7 @@ function Copy-NativePackage([string]$Id,[string]$Rid,[string]$Raw,[string]$Bundl
     $src = $Raw
     $dest = $Bundle
     $ui = $Id -eq 'app'
-    $exe = if ($win) { 'Seenextor.exe' } else { 'Seenextor' }
+    $exe = if ($win) { 'Saynextor.exe' } else { 'Saynextor' }
     if (!$ui) {
         $src = "$Raw/plugins/$Id/$Rid"
         $dest = "$Bundle/plugins/$Id/$Rid"

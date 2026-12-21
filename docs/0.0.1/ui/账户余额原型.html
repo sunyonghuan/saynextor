@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>Seenextor · 账户余额 · 离线演示</title>
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>Saynextor · 账户余额 · 离线演示</title>
 <style>
 /* 双层清玻璃：背景单独透射，不改变文字和控件的不透明度。 */
 :root{
@@ -315,7 +315,7 @@ dialog{width:min(390px,90%);background:#202335;color:inherit;border:1px solid #7
   <use href="#slope" y="30" opacity=".38"/>
  </g>
 </svg>
-<div id="window" role="region" aria-label="Seenextor 主窗口"><div class="brand" id="titleBar"><div class="sys">
+<div id="window" role="region" aria-label="Saynextor 主窗口"><div class="brand" id="titleBar"><div class="sys">
 <button id="minimize" data-tip="最小化" aria-label="最小化" data-i="minimize"></button>
 <button id="maximize" data-tip="最大化" aria-label="最大化" data-i="maximize"></button>
 <button id="exit" data-tip="关闭" aria-label="关闭" data-i="exit"></button>
@@ -361,7 +361,7 @@ dialog{width:min(390px,90%);background:#202335;color:inherit;border:1px solid #7
  </div>
  <div class="scopeHint"><span>90 天语音 · 拖动选区或两端</span><span><span class="wideHint">滚轮缩放　</span>单击锁定　← → 移动　Esc 还原</span></div>
 </article>
-</main><footer>Seenextor · 0.0.1<span>语音：Moss Realtime</span><span id="notice" role="status">仅模拟 · 不联网</span></footer></div>
+</main><footer>Saynextor · 0.0.1<span>语音：Moss Realtime</span><span id="notice" role="status">仅模拟 · 不联网</span></footer></div>
 <button id="launcher" hidden></button><div id="tip" role="tooltip" hidden></div>
 <dialog id="confirmBox" aria-labelledby="question"><form method="dialog"><h1 id="question"></h1><p id="explain"></p><div class="actions"><button class="action" value="no" autofocus>取消</button><button class="action primary" value="yes">确认模拟</button></div></form></dialog>
 <script>
@@ -834,9 +834,9 @@ function hideFrame(closed){
  usageView.suspend();
  if(closed) clearPage(true);
  frame.hidden=true;launcher.hidden=false;launcher.classList.toggle('closed',closed);
- const label=closed?'重新打开 Seenextor':'还原 Seenextor';
+ const label=closed?'重新打开 Saynextor':'还原 Saynextor';
  launcher.dataset.tip=launcher.ariaLabel=label;
- launcher.innerHTML=icon('logo')+(closed?label:'Seenextor');launcher.focus();
+ launcher.innerHTML=icon('logo')+(closed?label:'Saynextor');launcher.focus();
 }
 $('minimize').onclick=()=>hideFrame(false);
 $('exit').onclick=()=>hideFrame(true);

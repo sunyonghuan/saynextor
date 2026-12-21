@@ -1,0 +1,3 @@
+# Preserve the reviewed SHA-256 values used by Pack-WinX64.
+src/Tools/Mcp/plugin.json text eol=lf
+src/Tools/Notes/plugin.json text eol=lf

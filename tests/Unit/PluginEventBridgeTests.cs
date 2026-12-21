@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
-using Netor.Seenextor.Core;
-using Netor.Seenextor.PluginRuntime;
+using Netor.Saynextor.Core;
+using Netor.Saynextor.PluginRuntime;
 
 internal static class PluginEventBridgeTests
 {
@@ -21,7 +21,7 @@ internal static class PluginEventBridgeTests
             }
             catch (RpcFault) { }
         }
-        var meter = new Netor.Seenextor.Providers.Moss.PlaybackMeter();
+        var meter = new Netor.Saynextor.Providers.Moss.PlaybackMeter();
         meter.QueuePcm([0, 64, 0, 128]);
         Check(meter.Poll(4, 0) == null); // queued only
         Check(meter.Poll(2, 1) == .5); // loud tail not yet consumed

@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 
-namespace Netor.Seenextor.Providers.Moss;
+namespace Netor.Saynextor.Providers.Moss;
 
 internal sealed partial class Program
 {
@@ -14,6 +14,10 @@ internal sealed partial class Program
 
     // Standalone process: the host starts it and returns immediately, so playback is
     // never cut short by an RPC deadline and never blocks the settings UI.
+    //
+    // The sample goes through the exact live path: same realtime endpoint, same model,
+    // same change_voice and the same response.create. Hearing a different model here made
+    // the sample meaningless, because it was not the voice the session would use.
     public static async Task<int> PreviewOnce()
     {
         JsonObject config;
@@ -22,34 +26,21 @@ internal sealed partial class Program
             config = await Task.Run(() => Lines(true).First()).WaitAsync(TimeSpan.FromSeconds(5));
             if (config["apiKey"]?.GetValue<string>() is not { Length: > 0 } ||
                 config["voiceId"]?.GetValue<string>() is not { Length: > 0 } ||
-                config.Count != 2) return 2;
+                config.Any(pair => pair.Key is not ("apiKey" or "voiceId" or "model" or "welcomeText"))) return 2;
+            Config(new() { ["config"] = config.DeepClone() });
         }
         catch { return 2; }
-        try
+        // One short session: attach, switch the voice, speak the sample text, play it, close.
+        using var request = new Request(new()
         {
-            using var content = new System.Net.Http.StringContent(
-                new JsonObject
-                {
-                    ["model"] = "moss-tts-1.5-flash",
-                    ["input"] = "你好，我是你的语音助手，很高兴为你朗读这一小段示例。",
-                    ["voice_id"] = config["voiceId"]!.GetValue<string>(),
-                    ["response_format"] = "pcm"
-                }.ToJsonString(), System.Text.Encoding.UTF8, "application/json");
-            using var post = new HttpRequestMessage(HttpMethod.Post, "https://api.mosi.cn/v1/audio/speech") { Content = content };
-            post.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", config["apiKey"]!.GetValue<string>());
-            using var response = await DirectoryClient.SendAsync(post);
-            if (!response.IsSuccessStatusCode) return 3;
-            byte[] pcm = await response.Content.ReadAsByteArrayAsync();
-            if (pcm.Length == 0 || pcm.Length % 2 != 0) return 4;
-            // Same output path as a live session: the device opens at the default 48 kHz.
-            // Forcing 24 kHz here doubled the playback duration and dropped the pitch.
-            using var audio = new Audio();
-            audio.Start(playbackOnly: true);
-            audio.Play(pcm);
-            while (audio.Remaining != 0) await Task.Delay(20);
-            await Task.Delay(45);
-            return 0;
-        }
-        catch { return 5; }
+            ["timeoutMs"] = 20000,
+            ["payload"] = new JsonObject
+            {
+                ["mode"] = "voice", ["inputDeviceId"] = "default", ["outputDeviceId"] = "default",
+                ["config"] = config.DeepClone()
+            }
+        }, _ => { });
+        var sample = config.Str("welcomeText") is { Length: > 0 } text ? text : "你好，我是你的语音助手 Saynextor，很高兴为您服务。";
+        return await new Live(request, (_, _, _) => { }, sample).Sample();
     }
 }

@@ -3,8 +3,8 @@
 // tools.catalog, tool.invoke round trips, host-side ToolSchema acceptance and
 // shutdown. Mirrors what ToolScope does, without opening a voice session.
 using System.Text.Json.Nodes;
-using Netor.Seenextor.Core;
-using Netor.Seenextor.PluginRuntime;
+using Netor.Saynextor.Core;
+using Netor.Saynextor.PluginRuntime;
 
 var exe = args.Length == 1 ? Path.GetFullPath(args[0]) : throw new ArgumentException("pass notes.tools.exe");
 var manifest = new Plugin("tools", "notes", "0.0.1", exe);

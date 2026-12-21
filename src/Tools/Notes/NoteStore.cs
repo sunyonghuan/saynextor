@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json.Nodes;
 
-namespace Netor.Seenextor.Tools.Notes;
+namespace Netor.Saynextor.Tools.Notes;
 
 // Sandbox for text notes. Files live under one root directory; every path is
 // normalised and verified to stay inside it. No absolute paths, no "..".

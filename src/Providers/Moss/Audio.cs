@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
-namespace Netor.Seenextor.Providers.Moss;
+namespace Netor.Saynextor.Providers.Moss;
 
 // SDL2 queue mode (no managed callbacks from the audio thread).
 internal sealed partial class Audio : IDisposable
