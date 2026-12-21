@@ -23,7 +23,7 @@ internal sealed class AtomWindow : Window
     private int side = 1;
     private string? previous, caption;
     private TextLayout? line;
-    private double layoutRoom, extra, scroll, closing, gain;
+    private double layoutRoom, closing, gain;
     private static readonly IBrush Ink = Brush.Parse("#f4fcff");
     private bool closed;
 
@@ -157,40 +157,37 @@ internal sealed class AtomWindow : Window
         center = Constrain(center, area, Px(14 * S));
         int direction = center.X > area.Center.X ? -1 : 1;
         if (extension < .6) side = direction;
-        double room = Clamp((side > 0 ? area.Right - center.X : center.X - area.X) / scale - 24, 0, 320);
+        double room = Clamp((side > 0 ? area.Right - center.X : center.X - area.X) / scale - layer.CapAnchorDip - 16, 0, 213);
         var content = AnimationProfile.FadeCaption && closing > 0 ? caption ?? "" : view.Text;
         if (caption != content || room != layoutRoom)
         {
-            int before = line?.TextLines.Count ?? 0;
             line?.Dispose();
             caption = content;
             layoutRoom = room;
+            // 单行字幕：不折行，超宽时绘制层左移露出最新尾部（对齐原型）。
             line = room < 32 || content.Length == 0 ? null : new TextLayout(
-                content.ReplaceLineEndings("\n"), new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.Medium),
-                12, Ink, textWrapping: TextWrapping.Wrap, maxWidth: room - 12, lineHeight: 18);
-            int count = line?.TextLines.Count ?? 0;
-            if (count > 2 && count > before && before >= 2) scroll = 18;
-            if (count < 3) scroll = 0;
+                content.ReplaceLineEndings(" "), new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.Medium),
+                layer.CapFontSize, Ink, textWrapping: TextWrapping.NoWrap, maxWidth: double.PositiveInfinity, lineHeight: 18);
         }
         bool show = phase == 5 && line != null && side == direction;
-        bool multi = line?.TextLines.Count > 1;
-        double target = show ? Min(room, line!.TextLines.TakeLast(2).Max(l => l.Width) + 12) : 0;
+        double target = show ? Min(room, line!.TextLines[0].Width + 2*layer.CapPadXDip) : 0;
         double Ease(double current, double goal, double rate)
         {
             var value = goal + (current - goal) * Exp(-rate * dt);
             return Abs(value - goal) < .1 ? goal : value;
         }
         extension = Ease(extension, target, closing > 0 ? 14 : 11);
-        extra = Ease(extra, show && multi ? 18 : 0, 14);
-        scroll = Ease(scroll, 0, 18);
         gain = Ease(gain, phase == 5 ? 1 : 0, 8);
         double w = Min(room, extension);
-        layer.Step(t, dt, phase, view.MotionLevel, line, w, side, extra, scroll, gain);
-        int pad = (int)Ceiling(S * (layer.PaddingOverride > 0 ? layer.PaddingOverride : gain > 0 || w > 0 || phase == 5 ? 18 : 14));
-        int left = pad + (side < 0 ? (int)Ceiling(S * w) : 0);
-        int top = Max(pad, (int)Ceiling(S * (18 + extra / 2)));
-        if (extra == 0) top = pad;
-        Width = pad * 2 + Ceiling(S * w);
+        layer.Step(t, dt, phase, view.MotionLevel, line, w, side, gain);
+        int pad = (int)Ceiling(S * (layer.PaddingOverride > 0 ? layer.PaddingOverride : gain > 0 || w > 0 || phase == 5 ? layer.CapAnchorDip + 4 : 16));
+        // 胶囊锚定在脸侧 CapAnchor 处：窗口需覆盖 anchor+w；高度取胶囊半高与脸半径的较大者。
+        double faceR = layer.FaceRadiusDip;
+        int reach = (int)Ceiling(S * (layer.CapAnchorDip + w));
+        int left = Max(pad, side < 0 ? reach : pad);
+        int right = Max(pad, side > 0 ? reach : pad);
+        int top = Max(pad, (int)Ceiling(S * Max(faceR, layer.CapHeightDip / 2)));
+        Width = left + right;
         Height = top * 2;
         var pos = new PixelPoint(center.X - Px(left), center.Y - Px(top));
         if (Position != pos) Position = pos;

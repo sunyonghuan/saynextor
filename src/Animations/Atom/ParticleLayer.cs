@@ -8,6 +8,13 @@ namespace Netor.Saynextor.Animations.Atom;
 
 internal sealed class ParticleLayer : Control
 {
+    // 待机簇放大 1.5 倍（IS 随 idle 权重过渡，其他状态不受影响）；胶囊锚定右侧，高度/字号独立可调。
+    private const double CapAnchor = 14, CapH = 28, CapFont = 12, CapPadX = 7;
+    internal double CapFontSize => CapFont;
+    internal double CapAnchorDip => CapAnchor;
+    internal double CapPadXDip => CapPadX;
+    internal double CapHeightDip => CapH;
+    internal double FaceRadiusDip => 14;
     private readonly record struct Pose(double Time, double Ax, double Ay, double Bx, double By, double Squash);
     private static readonly Pose[] Poses =
     [
@@ -60,21 +67,21 @@ internal sealed class ParticleLayer : Control
     private readonly Drop[] drops = [new(24,"#8deaff"), new(21,"#64e1ed"), new(17,"#a2c6ff"),
                                       new(14,"#86edf4"), new(24,"#8deaff")];
     private readonly double[] weights = [1,0,0,0,0,0,0];
-    private readonly IBrush plate = Brush.Parse("#0b213b"), aqua = Brush.Parse("#89f4ff");
+    private readonly IBrush plate = Brush.Parse("#B40b213b"), aqua = Brush.Parse("#89f4ff");
     private readonly Pen edge = new(Brush.Parse("#57d0faff"), .8), ring = new(Brush.Parse("#63f5ff"), 2.2),
         ripple = new(Brush.Parse("#59efff"), 1.25);
     internal Point Origin, Mouse;
     internal bool Hover { get; set; }
     internal int PaddingOverride => Ripple ? 31 : 0;
     internal bool Ripple => weights[3] > .001;
-    private double time, volume, pulse, width, extra, scroll, gain;
+    private double time, volume, pulse, width, gain;
     private int phase, side;
     private TextLayout? line;
 
     internal void Step(double t, double dt, int state, double level, TextLayout? text, double w, int direction,
-        double heightDelta, double offset, double opacity)
+        double opacity)
     {
-        (extra, scroll, gain) = (heightDelta, offset, opacity);
+        gain = opacity;
         (time, phase, volume, line, width, side) = (t, state, level, text, w, direction);
         pulse = (1 + Sin(5*t)) / 2;
         var k = dt == 0 ? 1 : 1 - Exp(-9*dt);
@@ -88,11 +95,12 @@ internal sealed class ParticleLayer : Control
         {
             var d = drops[i];
             var j = i - 2;
+            double IS = 1 + .5*idle;
             var (x,y,r) = i switch
             {
-                1 => (a.Ax + 3*gx, a.Ay + 3*gy, 1.65),
-                2 => (1.5*gx - .085*(a.Ax+a.Bx), 1.5*gy - .085*(a.Ay+a.By), 3.1),
-                3 => (a.Bx + 2.4*gx, a.By + 2.4*gy, 1.35),
+                1 => ((a.Ax + 3*gx)*IS, (a.Ay + 3*gy)*IS, 1.65*IS),
+                2 => ((1.5*gx - .085*(a.Ax+a.Bx))*IS, (1.5*gy - .085*(a.Ay+a.By))*IS, 3.1*IS),
+                3 => ((a.Bx + 2.4*gx)*IS, (a.By + 2.4*gy)*IS, 1.35*IS),
                 _ => (0d,0d,0d)
             };
             var beat = Sin(6*t - i*1.1);
@@ -112,19 +120,16 @@ internal sealed class ParticleLayer : Control
         if (gain > 0)
         {
             using var alpha = c.PushOpacity(gain);
-            var rect = new Rect(side < 0 ? -14-width : -14, -14-extra/2, 28+width, 28+extra);
-            c.DrawRectangle(plate, edge, rect, 14, 14);
+            double x0 = side > 0 ? CapAnchor : -CapAnchor-width;
+            var rect = new Rect(x0, -CapH/2, width, CapH);
+            c.DrawRectangle(plate, edge, rect, CapH/2, CapH/2);
             if (line != null && width > 10)
             {
-                double x = side > 0 ? 14 : -10-width;
-                using var clip = c.PushClip(new Rect(x, -9-extra/2, width-8, 18+extra));
-                var rows = line.TextLines;
-                for (int i = Max(0, rows.Count-2); i < rows.Count; i++)
-                {
-                    var row = rows[i];
-                    double y = extra/2 - 9 + (i+1-rows.Count)*18 + scroll;
-                    row.Draw(c, new Point(x + Min(0, width-10-row.Width), y));
-                }
+                double x = x0 + CapPadX;
+                using var clip = c.PushClip(new Rect(x, -CapH/2, width-CapPadX*2, CapH));
+                // 单行：超宽时左移，先出现的字符逐步隐藏，最新尾部始终可见（对齐原型）。
+                var row = line.TextLines[0];
+                row.Draw(c, new Point(x + Min(0, width-CapPadX*2-row.Width), -9));
             }
         }
         double wake = weights[1], link = weights[2], listen = weights[3];
@@ -159,7 +164,7 @@ internal sealed class ParticleLayer : Control
             double r = d.R.Value, h = Max(0, d.H.Value), sx = 1+d.Stretch.Value;
             if (r < .02) continue;
             double x = d.X.Value, y = d.Y.Value;
-            var scale = Clamp((14-r*Max(sx,1/sx)-h)/Max(.01,Sqrt(x*x+y*y)),0,1);
+            var scale = Clamp((14+10*weights[0]-r*Max(sx,1/sx)-h)/Max(.01,Sqrt(x*x+y*y)),0,1);
             var rect = new Rect(x*scale-r*sx, y*scale-(r+h)/sx, 2*r*sx, 2*(r+h)/sx);
             c.DrawRectangle(d.Ink, null, rect, r*sx, r/sx);
             using var tint = c.PushOpacity(1-weights[0]);
