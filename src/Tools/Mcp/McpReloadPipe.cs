@@ -189,18 +189,17 @@ public sealed class McpReloadPipeServer : IDisposable, IAsyncDisposable
             if (string.IsNullOrWhiteSpace(id)) return Reply("", false, "invalid_request");
             if (request.Command != "reload") return Reply(id, false, "unsupported_command");
 
-            // Ensure the longest possible reply fits before triggering a reload.
-            var rejected = Reply(id, false, "reload_rejected");
             token.ThrowIfCancellationRequested();
-            bool accepted;
-            try
+            // A reload publishes a catalog and waits for the Host ACK, which can outlast the
+            // client timeout. Accept the request as soon as it is queued, and run the reload
+            // on the worker so a slow or absent ACK never delays this reply.
+            _ = Task.Run(async () =>
             {
-                // Shutdown need not wait for a pending callback that ignores cancellation.
-                accepted = await reloadHandler(token).WaitAsync(token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-            catch (Exception) { return Reply(id, false, "reload_failed"); }
-            return accepted ? Reply(id, true, "ok") : rejected;
+                try { await reloadHandler(token).ConfigureAwait(false); }
+                catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+                catch { /* The reload already reported its own diagnostic. */ }
+            });
+            return Reply(id, true, "accepted");
         }
         catch (JsonException) { return Reply("", false, "invalid_request"); }
         catch (InvalidDataException) { return Reply("", false, "line_too_long"); }

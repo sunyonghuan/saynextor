@@ -21,7 +21,8 @@ public static class McpConfigStoreTests
 
             store.Write(Config("good", "Good"));
             var loaded = store.LoadAll();
-            Assert(loaded.Count == 1 && loaded.Any(config => config.Id == "good"), "Valid good.json is loaded while invalid files are isolated.");
+            Assert(loaded.Count == 2 && loaded.Any(config => config.Id == "good") && loaded.Any(config => config.Id == "secret"), "Valid good.json and secret.json are loaded while invalid files are isolated.");
+
             Assert(store.LastLoadDiagnostics.Any(d => d.ErrorCode == "invalid_json" && d.FileName == "broken.json"), "Bad JSON diagnostic is recorded.");
             Assert(store.LastLoadDiagnostics.Any(d => d.ErrorCode == "identity_mismatch" && d.FileName == "other.json"), "ID/filename mismatch is diagnosed.");
             Assert(store.LastLoadDiagnostics.All(d => !d.ToString()!.Contains("super-secret-token", StringComparison.Ordinal)), "Sensitive values do not appear in diagnostics.");

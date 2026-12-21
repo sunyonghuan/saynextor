@@ -14,7 +14,7 @@ public sealed class McpServerManager : IDisposable
     private readonly List<McpServerProcess> _processes;
     private bool _disposed;
 
-    private McpServerManager(McpToolCatalogResult catalog, IReadOnlyDictionary<string, McpServerSession> sessions,
+    private McpServerManager(McpToolCatalogResult catalog, IReadOnlyDictionary<string, IMcpToolSession> sessions,
         IReadOnlyList<McpServerManagerDiagnostic> diagnostics, List<McpServerProcess> processes)
     {
         _processes = processes;
@@ -25,7 +25,7 @@ public sealed class McpServerManager : IDisposable
     }
 
     public McpToolCatalogResult Catalog { get; }
-    public IReadOnlyDictionary<string, McpServerSession> Sessions { get; }
+    public IReadOnlyDictionary<string, IMcpToolSession> Sessions { get; }
     public McpToolRouter Router { get; }
     public IReadOnlyList<McpServerManagerDiagnostic> Diagnostics { get; }
 
@@ -34,7 +34,7 @@ public sealed class McpServerManager : IDisposable
     {
         ArgumentNullException.ThrowIfNull(store);
         var tools = new List<(string ServerId, string OriginalToolName, string Description, JsonNode InputSchema)>();
-        var sessions = new Dictionary<string, McpServerSession>(StringComparer.Ordinal);
+        var sessions = new Dictionary<string, IMcpToolSession>(StringComparer.Ordinal);
         var diagnostics = new List<McpServerManagerDiagnostic>();
         IReadOnlyList<McpConfig> configs;
         try { configs = store.LoadAll(); }
@@ -58,17 +58,7 @@ public sealed class McpServerManager : IDisposable
                     var session = new McpServerSession(rpc);
                     using (var initialized = await session.InitializeAsync("Netor.Saynextor.Tools.Mcp", "1", cancellationToken).ConfigureAwait(false)) { }
                     using var response = await session.ListToolsAsync(cancellationToken).ConfigureAwait(false);
-                    if (!response.RootElement.TryGetProperty("result", out var result) ||
-                        !result.TryGetProperty("tools", out var list) || list.ValueKind != JsonValueKind.Array)
-                        throw new InvalidDataException();
-                    foreach (var tool in list.EnumerateArray())
-                    {
-                        string name = tool.GetProperty("name").GetString() ?? throw new InvalidDataException();
-                        string description = tool.TryGetProperty("description", out var desc) ? desc.GetString() ?? string.Empty : string.Empty;
-                        var schema = tool.TryGetProperty("inputSchema", out var input) ? JsonNode.Parse(input.GetRawText()) : null;
-                        if (schema is null) throw new InvalidDataException();
-                        tools.Add((config.Id, name, description, schema));
-                    }
+                    tools.AddRange(ReadTools(response, config.Id));
                     sessions.Add(config.Id, session);
                     processes.Add(process);
                     process = null;
@@ -110,6 +100,112 @@ public sealed class McpServerManager : IDisposable
             try { process.Dispose(); }
             catch { /* Preserve the original failure and continue cleaning up other servers. */ }
         }
+    }
+
+    /// <summary>
+    /// Prepares one enabled MCP server independently: starts the process, initializes the session,
+    /// discovers its tools and returns a handle that owns only this server. On failure or
+    /// cancellation the candidate process is released before this method throws, so no child
+    /// process leaks. Ownership transfers only after the handle is fully constructed.
+    /// </summary>
+    public static async Task<McpReloadCoordinator.ServerHandle> PrepareServerAsync(
+        McpConfig config, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        if (!config.Enabled) throw new ArgumentException("The MCP server configuration must be enabled.", nameof(config));
+
+        return string.Equals(config.Transport, "http", StringComparison.Ordinal)
+            ? await PrepareHttpAsync(config, cancellationToken).ConfigureAwait(false)
+            : await PrepareStdioAsync(config, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<McpReloadCoordinator.ServerHandle> PrepareHttpAsync(
+        McpConfig config, CancellationToken cancellationToken)
+    {
+        var session = await McpHttpSession.ConnectAsync(config, cancellationToken).ConfigureAwait(false)
+            ?? throw new InvalidDataException("The MCP endpoint did not complete the initialize handshake.");
+        try
+        {
+            using var response = await session.ListToolsAsync(cancellationToken).ConfigureAwait(false);
+            var catalog = McpToolCatalog.Create(ReadTools(response, config.Id));
+            if (catalog.RejectedServers.Contains(config.Id))
+                throw new InvalidDataException("duplicate_tool_name");
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var sessions = new Dictionary<string, IMcpToolSession>(StringComparer.Ordinal) { [config.Id] = session };
+            return new McpReloadCoordinator.ServerHandle(catalog, new McpToolRouter(catalog, sessions), session.Dispose);
+        }
+        catch
+        {
+            session.Dispose();
+            throw;
+        }
+    }
+
+    private static async Task<McpReloadCoordinator.ServerHandle> PrepareStdioAsync(
+        McpConfig config, CancellationToken cancellationToken)
+    {
+        McpServerProcess? process = null;
+        var transferred = false;
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            process = McpServerProcess.Start(config);
+            var rpc = new McpJsonRpc(process.StandardOutput, process.StandardInput);
+            var session = new McpServerSession(rpc);
+            using (await session.InitializeAsync("Netor.Saynextor.Tools.Mcp", "1", cancellationToken).ConfigureAwait(false)) { }
+            using var response = await session.ListToolsAsync(cancellationToken).ConfigureAwait(false);
+            var catalog = McpToolCatalog.Create(ReadTools(response, config.Id));
+            if (catalog.RejectedServers.Contains(config.Id))
+                throw new InvalidDataException("duplicate_tool_name");
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var sessions = new Dictionary<string, IMcpToolSession>(StringComparer.Ordinal) { [config.Id] = session };
+            var handle = new McpReloadCoordinator.ServerHandle(catalog, new McpToolRouter(catalog, sessions),
+                CreateIdempotentDisposer(process));
+            transferred = true;
+            return handle;
+        }
+        finally
+        {
+            if (!transferred && process is not null) DisposeSafely(process);
+        }
+    }
+
+    private static List<(string ServerId, string OriginalToolName, string Description, JsonNode InputSchema)> ReadTools(
+        JsonDocument response, string serverId)
+    {
+        if (!response.RootElement.TryGetProperty("result", out var result) ||
+            !result.TryGetProperty("tools", out var list) || list.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException();
+        var tools = new List<(string ServerId, string OriginalToolName, string Description, JsonNode InputSchema)>();
+        foreach (var tool in list.EnumerateArray())
+        {
+            string name = tool.GetProperty("name").GetString() ?? throw new InvalidDataException();
+            string description = tool.TryGetProperty("description", out var desc) ? desc.GetString() ?? string.Empty : string.Empty;
+            JsonNode? schema = tool.TryGetProperty("inputSchema", out var input) ? JsonNode.Parse(input.GetRawText()) : null;
+            // The Host accepts a restricted schema subset, so real MCP servers need
+            // normalization. An underivable contract omits the tool instead of lying about it.
+            schema = McpSchemaNormalizer.Normalize(schema);
+            if (schema is null) continue;
+            tools.Add((serverId, name, description, schema));
+        }
+        return tools;
+    }
+
+    private static Action CreateIdempotentDisposer(McpServerProcess process)
+    {
+        int disposed = 0;
+        return () =>
+        {
+            if (Interlocked.Exchange(ref disposed, 1) == 0) DisposeSafely(process);
+        };
+    }
+
+    private static void DisposeSafely(McpServerProcess process)
+    {
+        try { process.Dispose(); }
+        catch { /* Preserve the original failure and continue cleaning up other servers. */ }
     }
 
     public void Dispose()

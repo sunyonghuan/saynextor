@@ -1,4 +1,4 @@
-﻿using System.Collections.Frozen;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -91,6 +91,7 @@ public sealed class McpReloadCoordinator : IAsyncDisposable
             catch (Exception)
             {
                 // An incomplete directory scan must not replace the last desired snapshot.
+                // An incomplete directory scan must not replace the last desired snapshot.
                 return Task.CompletedTask;
             }
 
@@ -137,8 +138,7 @@ public sealed class McpReloadCoordinator : IAsyncDisposable
                 Dictionary<string, DesiredServer>? desired;
                 lock (_loadGate) desired = _desired;
                 linked.Token.ThrowIfCancellationRequested();
-                if (desired is null) return false; // No successful scan, not an empty directory.
-                return await ApplySnapshotAsync(desired, Active, linked.Token).ConfigureAwait(false);
+                return desired is not null && await ApplySnapshotAsync(desired, Active, linked.Token).ConfigureAwait(false);
             }
             finally { _applyGate.Release(); }
         }
@@ -287,7 +287,7 @@ public sealed class McpReloadCoordinator : IAsyncDisposable
         {
             if (!names.Add(item.Name) || item.InputSchema is null || item.Description is null ||
                 !catalog.Mappings.TryGetValue(item.Name, out var mapping) || mapping.ServerId != id ||
-                item.Name != $"mcp.{id}.{mapping.OriginalToolName}" ||
+                            item.Name != McpToolCatalog.EncodePublicLocal(id, mapping.OriginalToolName) ||
                 server.Router.Mappings.GetValueOrDefault(item.Name) != mapping)
                 throw new InvalidDataException();
         }

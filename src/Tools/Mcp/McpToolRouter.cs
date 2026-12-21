@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Text.Json.Nodes;
@@ -13,7 +13,7 @@ namespace Netor.Saynextor.Tools.Mcp;
 public sealed class McpToolRouter
 {
     private readonly IReadOnlyDictionary<string, McpToolMapping> _mappings;
-    private readonly IReadOnlyDictionary<string, McpServerSession> _sessions;
+    private readonly IReadOnlyDictionary<string, IMcpToolSession> _sessions;
     private readonly object _admissionLock = new();
     private bool _accepting = true;
     private int _inFlight;
@@ -24,7 +24,7 @@ public sealed class McpToolRouter
     /// </summary>
     public McpToolRouter(
         McpToolCatalogResult catalog,
-        IReadOnlyDictionary<string, McpServerSession> sessions)
+        IReadOnlyDictionary<string, IMcpToolSession> sessions)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(sessions);
@@ -43,7 +43,7 @@ public sealed class McpToolRouter
             mappings.Add(entry.Key, entry.Value);
         }
 
-        var registeredSessions = new Dictionary<string, McpServerSession>(StringComparer.Ordinal);
+        var registeredSessions = new Dictionary<string, IMcpToolSession>(StringComparer.Ordinal);
         foreach (var entry in sessions)
         {
             if (!string.IsNullOrWhiteSpace(entry.Key) && entry.Value is not null)
@@ -51,7 +51,7 @@ public sealed class McpToolRouter
         }
 
         _mappings = new ReadOnlyDictionary<string, McpToolMapping>(mappings);
-        _sessions = new ReadOnlyDictionary<string, McpServerSession>(registeredSessions);
+        _sessions = new ReadOnlyDictionary<string, IMcpToolSession>(registeredSessions);
     }
 
     /// <summary>Gets the public-name to server/original-name mapping for this router generation.</summary>

@@ -68,7 +68,7 @@ internal sealed partial class MainWindow
         brand.LetterSpacing = -1;
         brand.VerticalAlignment = VerticalAlignment.Center;
         brand.LineHeight = brand.FontSize * 1.45;
-        var slogan = Copy("与未来对话的人", 12, Muted);
+        var slogan = Copy("预见未来的人", 12, Muted);
         slogan.LetterSpacing = 4;
         slogan.Margin = new Thickness(0, 7, 0, 28);
         slogan.Foreground = new SolidColorBrush(Color.Parse("#C6C2E7"));

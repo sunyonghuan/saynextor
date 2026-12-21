@@ -241,3 +241,56 @@ function Install-Bundle([string]$Source,[string]$Target,[switch]$KeepPlugins) {
     catch { [IO.Directory]::Move($old,$Target); throw }
     Write-Host "Previous $Target -> $old"
 }
+
+# Skills ship with every release: copy docs/skills/<name>/ into <target>/skills/<name>/
+# and write a manifest pinning the skill version (SKILL.md front matter) and file hashes.
+function Get-SkillVersion([string]$SkillFile) {
+    $text = [IO.File]::ReadAllText($SkillFile)
+    $m = [regex]::Match($text, '(?s)^---\r?\n(.*?)\r?\n---')
+    if (!$m.Success) { throw "Missing front matter: $SkillFile" }
+    $v = [regex]::Match($m.Groups[1].Value, '(?m)^version:\s*(\d+\.\d+\.\d+)\s*$')
+    if (!$v.Success) { throw "Missing semver version in front matter: $SkillFile" }
+    return $v.Groups[1].Value
+}
+
+function Install-Skills([string]$Target, [string]$ProductVersion) {
+    $source = Join-Path $repo 'docs/skills'
+    if (!(Test-Path -LiteralPath $source -PathType Container)) { throw "Missing skills source: $source" }
+    $stage = Join-Path $repo "outputs/skills-$([guid]::NewGuid().ToString('N'))"
+    $entries = @()
+    foreach ($skill in Get-ChildItem -LiteralPath $source -Directory) {
+        if ($skill.Name -cnotmatch '^[a-z][a-z0-9-]*$') { throw "Invalid skill directory: $($skill.Name)" }
+        if ($skill.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Linked skill: $($skill.Name)" }
+        $file = Join-Path $skill.FullName 'SKILL.md'
+        if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing SKILL.md: $($skill.Name)" }
+        $version = Get-SkillVersion $file
+        $files = @()
+        foreach ($item in Get-ChildItem -LiteralPath $skill.FullName -Recurse -File) {
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Linked skill file: $($item.FullName)" }
+            $rel = $item.FullName.Substring($skill.FullName.Length + 1).Replace('\', '/')
+            if ($rel -match '(^|/)(__pycache__|\.git)(/|$)' -or $rel -match '\.pyc$') { continue }
+            $dest = Join-Path $stage "$($skill.Name)/$rel"
+            [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest))
+            Copy-Item -LiteralPath $item.FullName -Destination $dest
+            $files += [ordered]@{ path = $rel; bytes = $item.Length; sha256 = (Get-Sha256 $item.FullName) }
+        }
+        if (!$files.Count) { throw "Empty skill: $($skill.Name)" }
+        $entries += [ordered]@{ name = $skill.Name; version = $version; files = $files }
+        Write-Host "Skill $($skill.Name) $version ($($files.Count) files)"
+    }
+    if (!$entries.Count) { throw 'No skills found under docs/skills' }
+    $manifest = [ordered]@{ productVersion = $ProductVersion; skills = $entries }
+    $json = $manifest | ConvertTo-Json -Depth 8
+    [IO.File]::WriteAllText((Join-Path $stage 'manifest.json'), $json, [Text.UTF8Encoding]::new($false))
+    if (Test-Path -LiteralPath $Target) {
+        if ((Get-Item -LiteralPath $Target).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Linked target: $Target" }
+        $old = Join-Path $repo "outputs/previous-$([guid]::NewGuid().ToString('N'))"
+        [IO.Directory]::Move($Target, $old)
+        try { [IO.Directory]::Move($stage, $Target) }
+        catch { [IO.Directory]::Move($old, $Target); throw }
+        Write-Host "Previous $Target -> $old"
+    } else {
+        [void][IO.Directory]::CreateDirectory((Split-Path -Parent $Target))
+        [IO.Directory]::Move($stage, $Target)
+    }
+}

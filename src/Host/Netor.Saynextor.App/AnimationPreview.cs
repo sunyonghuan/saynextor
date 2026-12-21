@@ -95,7 +95,7 @@ internal sealed class AnimationPreview : Border
             atom.Origin = origin;
             atom.Mouse = default;
             atom.Hover = false;
-            atom.Step(time, dt, phase, level, null, 0, 1, 0, 0, 0);
+            atom.Step(time, dt, phase, level, null, 0, 1, 0);
             atom.InvalidateVisual();
         }
         else if (blink != null)
@@ -103,7 +103,7 @@ internal sealed class AnimationPreview : Border
             blink.Origin = origin;
             blink.Mouse = default;
             blink.Hover = false;
-            blink.Step(time, dt, phase, level, null, 0, 1, 0, 0, 0);
+            blink.Step(time, dt, phase, level, null, 0, 1, 0);
             blink.InvalidateVisual();
         }
     }

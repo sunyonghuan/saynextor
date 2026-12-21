@@ -1,4 +1,4 @@
-﻿# MCP Provider 设计与执行方案
+# MCP Provider 设计与执行方案
 
 ## 1. 目标与边界
 
@@ -110,20 +110,29 @@ Provider 监听自身 `AppContext.BaseDirectory/data/mcp` 目录，采用 `FileS
 
 ## 5. 工具名称与重名处理
 
-公开名称使用：
+Host 只接受 `[A-Za-z][A-Za-z0-9_]*` 作为插件工具名（`src/Host/Netor.Saynextor.Core/ToolScope.cs` 的 `Catalog()` 校验），因此含点号的 `mcp.<serverId>.<mcpToolName>` 无法发布。Provider 改为上报**编码后的 local 名**，Host 自行拼接 `mcp.` 前缀：
 
 ```text
-mcp.<serverId>.<mcpToolName>
+local = mcp_<N>_<serverId 转 _>_<mcpToolName>
+Host 看到的全名 = mcp.<local>
 ```
+
+其中 `N` 是 `serverId` 把 `-` 替换为 `_` 之后的十进制长度。
+
+示例：
+
+| serverId | mcpToolName | 上报的 local |
+|---|---|---|
+| `magpie` | `web_search` | `mcp_6_magpie_web_search` |
+| `my-server` | `dbx_list_connections` | `mcp_9_my_server_dbx_list_connections` |
 
 规则：
 
-- 不同 Server 的同名工具允许共存，因为 `serverId` 不同；
+- 不同 Server 的同名工具允许共存，编码为单射，长度前缀保证不产生碰撞；
 - 同一 Server 返回重复工具名时，拒绝该 Server 的本次目录；
-- `serverId` 重复时配置无效；
-- 公开名称不能与其他 Provider 本身产生静默覆盖；
-- MCP 工具名不符合现有工具名规则时，拒绝该工具并记录原因，不自动猜测改名；
-- 公开名称到 `(serverId, mcpToolName)` 的映射必须稳定；
+- `serverId` 重复时配置无效；`serverId` 字符集为 `[a-z][a-z0-9-]*`，允许连字符；
+- MCP 工具名字符集为 `[A-Za-z][A-Za-z0-9_]*`，不符合时拒绝该工具并记录原因，不自动猜测改名；
+- 还原 `(serverId, mcpToolName)` 依靠 Provider 内部 `Mappings` 按完整名反查，**禁止用分隔符拆分**，因为工具名本身可含下划线；`McpToolCatalog.DecodePublicLocal` 仅用于诊断与测试；
 - 目录发生变化时递增 revision，并发送完整快照，不发送局部猜测目录。
 
 ## 6. MCP 调用与错误处理

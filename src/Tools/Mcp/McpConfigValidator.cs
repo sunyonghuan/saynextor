@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -21,8 +21,18 @@ public static class McpConfigValidator
         if (config.Version != 1) errors.Add("Version must be 1.");
         if (string.IsNullOrWhiteSpace(config.Id) || !IdPattern.IsMatch(config.Id)) errors.Add("Id must start with a lowercase ASCII letter and contain only lowercase ASCII letters, digits, or hyphens.");
         if (string.IsNullOrWhiteSpace(config.DisplayName)) errors.Add("DisplayName is required.");
-        if (!string.Equals(config.Transport, "stdio", StringComparison.Ordinal)) errors.Add("Transport must be stdio.");
-        if (string.IsNullOrWhiteSpace(config.Command)) errors.Add("Command is required.");
+        if (!string.Equals(config.Transport, "stdio", StringComparison.Ordinal) &&
+        !string.Equals(config.Transport, "http", StringComparison.Ordinal))
+        errors.Add("Transport must be stdio or http.");
+        if (string.Equals(config.Transport, "stdio", StringComparison.Ordinal) && string.IsNullOrWhiteSpace(config.Command))
+        errors.Add("Command is required for the stdio transport.");
+        if (string.Equals(config.Transport, "http", StringComparison.Ordinal))
+        {
+            if (string.IsNullOrWhiteSpace(config.Url) ||
+                !Uri.TryCreate(config.Url, UriKind.Absolute, out var uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            errors.Add("Url must be an absolute http or https endpoint for the http transport.");
+        }
         if (config.Arguments is null || config.Arguments.Any(argument => argument is null)) errors.Add("Arguments must not contain null values.");
         if (config.Environment is null || config.Environment.Any(entry => string.IsNullOrWhiteSpace(entry.Key) || entry.Value is null)) errors.Add("Environment keys must be non-empty and values must not be null.");
         return errors;

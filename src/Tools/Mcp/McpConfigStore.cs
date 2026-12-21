@@ -7,7 +7,7 @@ public sealed record McpConfigLoadDiagnostic(string ErrorCode, string FileName);
 
 public sealed class McpConfigStore
 {
-    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions JsonOptions = McpConfigJson.Default.Options;
     private readonly string _root;
     public IReadOnlyList<McpConfigLoadDiagnostic> LastLoadDiagnostics { get; private set; } = Array.Empty<McpConfigLoadDiagnostic>();
 
@@ -28,7 +28,8 @@ public sealed class McpConfigStore
             try
             {
                 EnsureNotReparsePoint(path);
-                var config = JsonSerializer.Deserialize<McpConfig>(File.ReadAllText(path), JsonOptions);
+                var raw = JsonSerializer.Deserialize(File.ReadAllText(path), McpConfigJson.Default.McpConfig);
+                var config = raw?.Normalize();
                 string fileName = Path.GetFileName(path);
                 if (config is null)
                 {
@@ -73,7 +74,7 @@ public sealed class McpConfigStore
         string temp = Path.Combine(_root, "." + config.Id + "." + Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
-            File.WriteAllText(temp, JsonSerializer.Serialize(config, JsonOptions), new System.Text.UTF8Encoding(false));
+            File.WriteAllText(temp, JsonSerializer.Serialize(config, McpConfigJson.Default.McpConfig), new System.Text.UTF8Encoding(false));
             EnsureNotReparsePoint(temp);
             if (File.Exists(path))
             {

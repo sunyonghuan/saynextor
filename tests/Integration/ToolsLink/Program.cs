@@ -6,6 +6,14 @@ using System.Text.Json.Nodes;
 using Netor.Saynextor.Core;
 using Netor.Saynextor.PluginRuntime;
 
+if (args is ["--mcp-unit"])
+{
+    var mcpSw = System.Diagnostics.Stopwatch.StartNew();
+    McpConfigStoreTests.Run();
+    McpToolCatalogTests.Run();
+    Console.WriteLine($"mcp-unit PASS in {mcpSw.ElapsedMilliseconds}ms");
+    return 0;
+}
 var exe = args.Length == 1 ? Path.GetFullPath(args[0]) : throw new ArgumentException("pass notes.tools.exe");
 var manifest = new Plugin("tools", "notes", "0.0.1", exe);
 int passed = 0, failed = 0;

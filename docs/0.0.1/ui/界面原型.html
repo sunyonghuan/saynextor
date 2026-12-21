@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Saynextor · 与未来对话的人</title>
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Saynextor · 预见未来的人</title>
 <style>
 /* 双层清玻璃：背景单独透射，不改变文字和控件的不透明度。 */
 :root{
@@ -305,7 +305,7 @@ main:has(#usage:not([hidden])) header{display:none}
 </div></div><aside aria-label="主导航"></aside>
 <main><header><h1>概述</h1><span class="sub">0.0.1　/　交互演示</span></header>
 <article id="overview">
-<section class="stage"><div id="orb" aria-hidden="true"></div><div class="identity"><h2>Saynextor</h2><small>与未来对话的人</small><div class="flex"><button class="primary" id="talk"></button><span id="status" role="status"></span></div><p id="line"></p></div></section>
+<section class="stage"><div id="orb" aria-hidden="true"></div><div class="identity"><h2>Saynextor</h2><small>预见未来的人</small><div class="flex"><button class="primary" id="talk"></button><span id="status" role="status"></span></div><p id="line"></p></div></section>
 <h2>系统状态</h2><div class="card" id="summary"></div></article>
 <article hidden><p class="sub">切换供应商后，表单随之更新。请只使用演示数据。</p><h2>语音服务</h2><div class="card"><label>供应商<select id="provider"><option>Moss Realtime</option><option>Echo Local</option></select></label><label>服务地址<input id="url" type="url" required></label><div id="credentials"><label for="key">API 密钥</label><div class="flex"><input id="key" type="password" autocomplete="off"><button class="square" id="eye" data-tip="显示密钥" data-i="eye"></button></div></div><div class="voiceRow"><label for="voice">会话音色</label><div class="flex"><select id="voice"></select><button id="sample" data-i="play" data-tip="试听音色（浏览器模拟）" aria-label="试听音色"></button><button id="reload" class="square" data-tip="刷新音色列表" data-i="refresh"></button></div></div><small id="sampleInfo" role="status">演示试听使用浏览器语音，并非供应商录音。</small><output id="feedback"></output><div class="row"><button id="probe" data-tip="测试连接" aria-label="测试连接"><i data-i="pulse"></i></button><button class="primary" id="apply" data-tip="保存并使用" aria-label="保存并使用"><i data-i="check"></i></button></div></div></article>
 <article hidden><p class="sub">启用后，助理可以直接调用插件提供的工具。</p><h2>主程序内置</h2><div class="card"><div class="row"><div>挂断当前会话<small>结束通话并释放麦克风</small></div><span class="flex">默认提供<button id="hang" data-i="hang" data-tip="挂断当前会话"></button></span></div></div><h2 id="count"></h2><div class="card" id="tools"></div></article>

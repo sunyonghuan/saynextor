@@ -23,8 +23,8 @@ public static class McpToolCatalogTests
 
         Assert(result.Items.Count == 2, "Same original tool name on different servers must coexist.");
         Assert(result.Mappings.Count == 2, "Each public catalog entry must have a mapping.");
-        Assert(result.Mappings["mcp.alpha.search"] == new McpToolMapping("alpha", "search"), "Alpha public name maps to its server and original name.");
-        Assert(result.Mappings["mcp.beta.search"] == new McpToolMapping("beta", "search"), "Beta public name maps to its server and original name.");
+        Assert(result.Mappings["mcp_5_alpha_search"] == new McpToolMapping("alpha", "search"), "Alpha public name maps to its server and original name.");
+        Assert(result.Mappings["mcp_4_beta_search"] == new McpToolMapping("beta", "search"), "Beta public name maps to its server and original name.");
     }
 
     private static void DuplicateToolNameRejectsWholeServerGroup()
@@ -38,22 +38,32 @@ public static class McpToolCatalogTests
         });
 
         Assert(result.RejectedServers.Contains("alpha"), "Server with duplicate original names is rejected.");
-        Assert(result.Items.Count == 1 && result.Items[0].Name == "mcp.beta.search", "All entries from rejected server are omitted, other servers remain.");
-        Assert(result.Mappings.Count == 1 && result.Mappings.ContainsKey("mcp.beta.search"), "Mappings omit the entire rejected server group.");
+        Assert(result.Items.Count == 1 && result.Items[0].Name == "mcp_4_beta_search", "All entries from rejected server are omitted, other servers remain.");
+        Assert(result.Mappings.Count == 1 && result.Mappings.ContainsKey("mcp_4_beta_search"), "Mappings omit the entire rejected server group.");
     }
 
     private static void InvalidIdentifiersAreNotRenamed()
     {
         var result = McpToolCatalog.Create(new[]
         {
-            Tool("BadServer", "valid", "Uppercase server"),
-            Tool("good", "BadTool", "Uppercase tool"),
-            Tool("good", "bad-name", "Punctuation"),
-            Tool("good", "valid", "Valid")
+            Tool("1bad", "valid", "Leading digit server"),
+            Tool("Good_Server", "valid", "Uppercase and underscore server"),
+            Tool("good", "bad.name", "Dot tool"),
+            Tool("good", "bad name", "Space tool"),
+            Tool("good", "1bad", "Leading digit tool"),
+            Tool("", "valid", "Empty server"),
+            Tool("good", "", "Empty tool"),
+            Tool("good", "valid", "Valid"),
+            Tool("my-server", "Valid_Tool", "Hyphenated server with mixed-case tool")
         });
 
-        Assert(result.Items.Count == 1 && result.Items[0].Name == "mcp.good.valid", "Invalid casing and characters are rejected, not normalized into names.");
-        Assert(result.Mappings.Count == 1 && result.Mappings.ContainsKey("mcp.good.valid"), "No mapping is produced for invalid identifiers.");
+        Assert(result.Items.Count == 2, "Only valid ASCII identifiers are accepted; invalid identifiers are rejected, not normalized into names.");
+        Assert(result.Items.Any(item => item.Name == "mcp_4_good_valid"), "Lowercase valid identifier is accepted.");
+        Assert(result.Items.Any(item => item.Name == "mcp_9_my_server_Valid_Tool"), "A hyphenated server id is encoded while the tool name keeps its exact casing.");
+        Assert(result.Mappings.Count == 2, "No mapping is produced for invalid identifiers.");
+        Assert(result.Mappings["mcp_4_good_valid"] == new McpToolMapping("good", "valid"), "Valid lowercase mapping matches original identifiers.");
+        Assert(result.Mappings["mcp_9_my_server_Valid_Tool"] == new McpToolMapping("my-server", "Valid_Tool"), "Hyphenated server mapping restores the original server id.");
+        Assert(McpToolCatalog.DecodePublicLocal("mcp_9_my_server_Valid_Tool") == ("my-server", "Valid_Tool"), "The encoded local name decodes back to the original pair even though the tool name contains underscores.");
     }
 
     private static void SchemasAreDeepCloned()

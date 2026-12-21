@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 namespace Netor.Saynextor.Tools.Mcp;
 
 /// <summary>A thin typed wrapper over an existing MCP JSON-RPC connection.</summary>
-public sealed class McpServerSession
+public sealed class McpServerSession : IMcpToolSession
 {
     private const string ProtocolVersion = "2024-11-05";
     private readonly McpJsonRpc _rpc;

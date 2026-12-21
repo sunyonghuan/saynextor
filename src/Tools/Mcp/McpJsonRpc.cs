@@ -1,3 +1,4 @@
+using System.Text;
 using System;
 using System.IO;
 using System.Text.Json;
@@ -38,7 +39,7 @@ public sealed class McpJsonRpc
                 ["method"] = method,
                 ["params"] = parameters.DeepClone()
             };
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(request);
+            var bytes = Encoding.UTF8.GetBytes(request.ToJsonString());
             if (bytes.Length + 1 > MaximumLineLength)
                 throw new InvalidDataException("JSON-RPC request exceeds the maximum line length.");
 
@@ -87,7 +88,7 @@ public sealed class McpJsonRpc
                 ["method"] = method,
                 ["params"] = parameters.DeepClone()
             };
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(notification);
+            var bytes = Encoding.UTF8.GetBytes(notification.ToJsonString());
             if (bytes.Length + 1 > MaximumLineLength)
                 throw new InvalidDataException("JSON-RPC notification exceeds the maximum line length.");
 
