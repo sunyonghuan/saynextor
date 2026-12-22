@@ -259,8 +259,9 @@ static async Task<int> RunWorkerAsync()
 
     try
     {
+        // 版本必须与清单一致：宿主用 plugin.json 的 version 校验 hello，写死会在发布后握手失败。
         await Send(new JsonObject { ["kind"] = "command", ["name"] = "plugin.hello", ["timeoutMs"] = 5000,
-            ["payload"] = new JsonObject { ["id"] = "mcp", ["version"] = "0.0.1", ["role"] = "tools", ["protocolMajor"] = 1, ["protocolMinor"] = 1, ["capabilities"] = new JsonArray() } });
+            ["payload"] = new JsonObject { ["id"] = "mcp", ["version"] = typeof(McpConfig).Assembly.GetName().Version!.ToString(3), ["role"] = "tools", ["protocolMajor"] = 1, ["protocolMinor"] = 1, ["capabilities"] = new JsonArray() } });
         using var reader = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false, true));
         string? line = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5));
         if (line is null) return 1;
