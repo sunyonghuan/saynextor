@@ -68,8 +68,63 @@
 控制台「配置 › API 与 MCP」的 MCP 页可查看、断开已授权客户端；断开后需重新授权；
 每个账号最多 200 条连接。远端撤权由用户在官方侧办理，与契约一致。
 
-## 未验证项
+## 真实联调结果（2026-12-22，用户明确授权）
 
-- 未实际发起授权、未调用 `get_usage`（契约要求真实联调须另获明确许可）。
-- `get_usage` 的**具体 JSON 字段名与嵌套结构**官方文档未给出，只描述了语义。
-  实现时须在真实响应上核对，不得猜测字段名；无法可靠取得则整次失败。
+样本存盘：[get-usage-live-sample.json](get-usage-live-sample.json)
+
+### 已验证通过
+
+- OAuth 全链路成功：发现链 → 动态注册 → PKCE S256 → loopback 回调 → state/iss 校验 → 换取令牌。
+  `provider.balance.authorize` 返回 `{authorized:true}`，`status` 由 false 翻转为 true。
+- MCP 会话建立正常：`initialize` HTTP 200（protocolVersion `2025-06-18`，
+  serverInfo `moss-mcp/dev`）→ `notifications/initialized` HTTP 202 → `tools/call` HTTP 200。
+- 未授权时 `query` 返回 `auth_failed` 且不打开浏览器；`disconnect` 幂等；
+  非法 payload 返回 `invalid_argument`；未知方法 `unsupported_method`。
+- 进程退出后授权清除，需重新授权（与契约预期一致）。
+
+### 阻塞项：get_usage 只返回自然语言，无结构化输出
+
+`tools/list` 中 `get_usage` 的描述符**没有 `outputSchema`**
+（对比 `generate_image` 有完整 outputSchema），`inputSchema` 为空对象、无任何可选参数。
+
+`tools/call` 实际返回：
+
+```json
+{"content":[{"type":"text","text":"Available credits: 766.81 (0.00 frozen)\nUsed today: 178.59; used this month: 186.10\nAverage over the last 7 days: 25.88 per day; at this rate the available credits last about 29 days.\n"}]}
+```
+
+即英文散文，**没有** `structuredContent`，也没有 JSON 文本块。
+
+契约《查询返回类型》明确要求：「不猜读自然语言、不透传原文」，
+且「必填信息无法可靠取得则整次失败」。因此当前实现返回 `protocol_error` 是**正确行为**，
+不是缺陷——它拒绝了对自然语言做正则猜测。
+
+### 已解决：受控文本解析（方案 2，仅限 MOSS）
+
+用户选定方案 2 并明确「只合适 MOSS」。契约已新增
+[MOSS 文本快照例外](../../../0.0.1/contracts/Provider余额查询契约.md) 章节，
+限定 `id=moss` + `balance.oauth` + `get_usage`，结构化优先，全匹配才接受。
+
+实现：`BalanceSnapshot.FromMossText`，锚定 `Available credits:` / `(<num> frozen)` /
+`Used today:` / `used this month:`，区分大小写。关键规则：
+**标签存在但数值非法必须整次失败**，不得因严格正则不匹配而当作标签缺失静默省略
+（首版实现有此缺陷，已由测试捕获并修正为「宽松捕获标签 + 独立数值校验」）。
+
+### 最终联调结果（真实取数成功）
+
+```
+authorize            → {"authorized":true}
+query-1              → {"accountSource":"oauth","available":"766.81","unit":"积分",
+                        "frozen":"0.00","usedToday":"178.59","usedMonth":"186.10",
+                        "queriedAt":"2026-12-22T08:59:30Z"}
+query-2（重复刷新）    → 同上数值，queriedAt 递增（每次真实取数）
+disconnect           → {"authorized":false}
+query-after-disconnect → auth_failed「账户授权已失效，请重新连接。」stage=query
+```
+
+7 日均值与估算天数未映射（契约无对应字段）。原文未进入快照或日志。
+
+### 维护义务
+
+官方一旦提供 `outputSchema` / `structuredContent`，应移除文本例外分支。
+每次真实联调须核对英文标签仍匹配；上游改文案即失效，届时按临时故障处理，不放宽规则。

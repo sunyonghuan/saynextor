@@ -216,6 +216,73 @@
                     "type",
                     "properties"
                   ]
+                },
+                "balance": {
+                  "type": "object",
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "credentialMode": {
+                          "const": "oauth"
+                        },
+                        "endpointMode": {
+                          "const": "fixed"
+                        },
+                        "configFields": {
+                          "const": []
+                        }
+                      },
+                      "required": [
+                        "credentialMode",
+                        "endpointMode",
+                        "configFields"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "properties": {
+                        "credentialMode": {
+                          "const": "apiKey"
+                        },
+                        "endpointMode": {
+                          "const": "fixed"
+                        },
+                        "configFields": {
+                          "const": [
+                            "apiKey"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "credentialMode",
+                        "endpointMode",
+                        "configFields"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "properties": {
+                        "credentialMode": {
+                          "const": "apiKey"
+                        },
+                        "endpointMode": {
+                          "const": "custom"
+                        },
+                        "configFields": {
+                          "const": [
+                            "apiKey",
+                            "endpoint"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "credentialMode",
+                        "endpointMode",
+                        "configFields"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
                 }
               },
               "required": [

@@ -38,3 +38,13 @@
 {"kind": "result", "payload": {"callId": "demo", "value": "ok"}, "name": "tool.request", "replyTo": "p:19", "id": "h:19", "sessionId": "s1"}
 {"kind": "command", "name": "tool.invoke", "id": "h:20", "payload": {"callId": "demo", "name": "clock", "arguments": {}}, "timeoutMs": 30000, "sessionId": "s1"}
 {"kind": "result", "payload": {"callId": "demo", "value": "ok"}, "name": "tool.invoke", "replyTo": "h:20", "id": "p:20", "sessionId": "s1"}
+{"kind": "command", "name": "provider.balance.status", "id": "h:21", "payload": {}, "timeoutMs": 5000}
+{"kind": "result", "payload": {"authorized": false}, "name": "provider.balance.status", "replyTo": "h:21", "id": "p:21"}
+{"kind": "command", "name": "provider.balance.authorize", "id": "h:22", "payload": {}, "timeoutMs": 120000}
+{"kind": "result", "payload": {"authorized": true}, "name": "provider.balance.authorize", "replyTo": "h:22", "id": "p:22"}
+{"kind": "command", "name": "provider.balance.query", "id": "h:23", "payload": {}, "timeoutMs": 30000}
+{"kind": "result", "payload": {"accountSource": "oauth", "available": "125.7500", "unit": "积分", "frozen": "0.00", "usedToday": "2.2500", "queriedAt": "2026-12-22T08:30:00Z"}, "name": "provider.balance.query", "replyTo": "h:23", "id": "p:23"}
+{"kind": "command", "name": "provider.balance.disconnect", "id": "h:24", "payload": {}, "timeoutMs": 5000}
+{"kind": "result", "payload": {"authorized": false}, "name": "provider.balance.disconnect", "replyTo": "h:24", "id": "p:24"}
+{"kind": "command", "name": "provider.balance.query", "id": "h:25", "payload": {"config": {"apiKey": "<仅示意>"}}, "timeoutMs": 30000}
+{"kind": "result", "payload": {"accountSource": "apiKey", "available": "10000.00", "unit": "CNY", "queriedAt": "2026-12-22T08:31:00Z"}, "name": "provider.balance.query", "replyTo": "h:25", "id": "p:25"}

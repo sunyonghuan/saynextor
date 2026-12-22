@@ -154,13 +154,56 @@ public sealed partial class PluginPeer : IAsyncDisposable
     public bool HasModelsList => ProtocolMinor >= 1 &&
         capabilities.Any(n => n?.GetValue<string>() == "models.list");
 
+    private bool Advertises(string name) => capabilities.Any(n => n?.GetValue<string>() == name);
+
+    // 余额契约：hello 必须同时声明 balance.query 和唯一模式标记，双模式或缺一即不支持。
+    // 能力不是授权：这里只决定是否回显交集，describe 的 balance 白名单另行精确校验。
+    public bool HasBalanceQuery => ProtocolMinor >= 1 && Advertises("balance.query") &&
+        (Advertises("balance.oauth") ^ Advertises("balance.apiKey"));
+    public bool BalanceOAuth => HasBalanceQuery && Advertises("balance.oauth");
+
     // The hello reply echoes only the capabilities this host actually implements.
     private JsonArray AckCapabilities()
     {
         var ack = new JsonArray();
         if (NeedsSnapshot) ack.Add((JsonNode)JsonValue.Create("events.initialSnapshot"));
         if (HasModelsList) ack.Add((JsonNode)JsonValue.Create("models.list"));
+        if (HasBalanceQuery)
+        {
+            ack.Add((JsonNode)JsonValue.Create("balance.query"));
+            ack.Add((JsonNode)JsonValue.Create(BalanceOAuth ? "balance.oauth" : "balance.apiKey"));
+        }
         return ack;
+    }
+
+    // 余额专用白名单：精确匹配契约三行之一，不是整个 configSchema 的授权。
+    // 返回 null 表示不支持（未声明、矛盾、未知或超范围），调用方据此禁用入口，不试发。
+    public string? ReadBalanceMode(JsonObject description)
+    {
+        if (!HasBalanceQuery || description["balance"] is not JsonObject balance) return null;
+        if (balance.Count != 3) return null;
+        // 类型不符按不支持处理，不抛异常：来源不符或快照不合法均整包拒收。
+        if (balance["credentialMode"] is not JsonValue cv || !cv.TryGetValue<string>(out var credential) ||
+            balance["endpointMode"] is not JsonValue ev || !ev.TryGetValue<string>(out var endpoint))
+            return null;
+        if (balance["configFields"] is not JsonArray fields) return null;
+        var names = new List<string>();
+        foreach (var f in fields)
+        {
+            if (f is not JsonValue fv || !fv.TryGetValue<string>(out var name) ||
+                name.Length == 0 || names.Contains(name)) return null;
+            names.Add(name);
+        }
+        bool oauth = BalanceOAuth;
+        if (oauth)
+        {
+            return credential == "oauth" && endpoint == "fixed" && names.Count == 0 ? "oauth" : null;
+        }
+        if (credential != "apiKey") return null;
+        if (endpoint == "fixed" && names.Count == 1 && names[0] == "apiKey") return "apiKey";
+        if (endpoint == "custom" && names.Count == 2 && names[0] == "apiKey" && names[1] == "endpoint")
+            return "apiKeyCustom";
+        return null;
     }
     public int ProtocolMinor { get; private set; }
     private int advertisedMinor;

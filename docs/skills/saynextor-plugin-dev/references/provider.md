@@ -17,6 +17,10 @@
 | provider.configure | 同上 | `{config}` | `{valid:true}`（仅校验，不打开设备） | 5000 |
 | provider.voices.list | 声明 voices.list | `{config,cursor?,filter?}` | `{items:[{id,name,locale,style,preview?}],nextCursor,source,updatedAt}` | 30000 |
 | provider.voices.preview | — | **已废弃**，回 unsupported_method | 试听走 preview-once CLI（§5） | — |
+| provider.balance.status | 声明 balance.query + balance.oauth | `{}` | `{authorized}`（只读本地，不联网） | 5000 |
+| provider.balance.authorize | 同上，用户单独确认后 | `{}` | `{authorized:true}`（校验完成才返回） | 120000 |
+| provider.balance.query | 声明 balance.query + 唯一模式标记 | OAuth `{}`；Key 模式按白名单 `{config}` | 账户快照，见下 | 30000 |
+| provider.balance.disconnect | 仅 OAuth | `{}` | `{authorized:false}`（幂等） | 5000 |
 | session.tools | 连接级，可会话前 | `{revision,items}`（合并全量，限定名） | `{revision}` | 5000（宿主启动窗口内等待 30s，见下） |
 | session.start | idle | `{mode,config,inputDeviceId?,outputDeviceId?}` + sessionId | `{state:"listening"}`（上游与设备均就绪） | 30000 |
 | session.input | listening | `{text}` + sessionId | `{accepted:true}`（需声明 session.text 能力） | 5000 |
@@ -73,3 +77,30 @@ provider: session.state thinking{responseId} → speaking{responseId}
 
 - `python scripts/probe_plugin.py <exe> --manifest plugin.json`：握手→describe→configure（空配置应 invalid_argument 而非崩溃）→shutdown。不启动会话、不开设备、不计费。
 - 真实语音联调按 `docs/0.0.1/真实语音联动前核对.md` 执行，需用户明确授权（计费/麦克风）。
+
+## 7. 余额查询（RPC 1.1 可选，默认关闭）
+
+契约：`docs/0.0.1/contracts/Provider余额查询契约.md`。MOSS 已实现，阿里云未接入。
+
+- 能力协商三处必须一致：hello 请求 `capabilities`、宿主回复交集、同实例 describe 的 `capabilities`，
+  均含 `balance.query` 且**恰好一个**模式标记（`balance.oauth` 或 `balance.apiKey`）。双模式或缺一即不支持。
+- describe 结果扩展 `balance` 对象，须精确匹配三行之一：
+  `{oauth,fixed,[]}` / `{apiKey,fixed,["apiKey"]}` / `{apiKey,custom,["apiKey","endpoint"]}`。
+  这是余额专用白名单，不是整个 configSchema 的授权。
+- 快照字段：`accountSource`、`available`、`unit`、`queriedAt` 必填；
+  `frozen`/`usedToday`/`usedMonth` 可选。数量是十进制字符串，**原样保留上游精度**，
+  不经浮点、不舍入、不含指数；缺失即省略，不补零。整数形态可无损接受，带小数点的 JSON number 拒收。
+- 仅手动刷新一次，无启动/登录后/定时/自动重试。同实例授权与查询互斥（冲突 `busy`），断开优先。
+  临时失败可保留带时间的上次结果；`auth_failed` 立即清空并要求重新连接。
+- OAuth 凭据只在 Provider 实例内存，退出即清除，故宿主页面需持有长驻 peer；
+  不保存 refresh_token。授权码、令牌、回调参数不得进入 RPC、日志、设置或遥测。
+- MOSS 实现参考 `src/Providers/Moss/Balance.cs` 与 `BalanceSnapshot.cs`；
+  归一化纯函数已抽离，离线替身见 `tests/Unit/BalanceContractTests.cs`。
+
+### MOSS 文本快照例外（仅限 MOSS）
+
+MOSS `get_usage` 无 `outputSchema`，只返回英文散文。契约已开一个**仅限 MOSS**的例外：
+结构化优先（有 `structuredContent` 或 JSON 文本块必须走结构化），否则按固定英文标签解析
+`Available credits:` / `(<num> frozen)` / `Used today:` / `used this month:`。
+全匹配才接受：必填缺失、数值非法、标签重复、匹配块不唯一均整次失败。
+**其他 Provider 一律不得援引此例外。** 实现见 `BalanceSnapshot.FromMossText`。

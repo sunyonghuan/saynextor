@@ -28,6 +28,10 @@
 |[session.interrupt](方法/session.interrupt.schema.json)|宿主→Provider|必填|5000|35–36|
 |[tool.request](方法/tool.request.schema.json)|Provider→宿主|必填|30000|37–38|
 |[tool.invoke](方法/tool.invoke.schema.json)|宿主→Tools|必填|30000|39–40|
+|[provider.balance.status](方法/provider.balance.status.schema.json)|宿主→Provider|不带|5000|41–42|
+|[provider.balance.authorize](方法/provider.balance.authorize.schema.json)|宿主→Provider|不带|120000|43–44|
+|[provider.balance.query](方法/provider.balance.query.schema.json)|宿主→Provider|不带|30000|45–46|
+|[provider.balance.disconnect](方法/provider.balance.disconnect.schema.json)|宿主→Provider|不带|5000|47–48|
 
 会话身份、订阅范围、replyTo 与请求匹配、deadline、去重、配置及工具动态参数由宿主和对应插件按上下文校验。内部事件和 doctor CLI 不属于标准流 RPC。安装路径仍须检查实际路径未逃逸包目录。可选扩展字段不能改变已定义语义。
 
@@ -38,3 +42,19 @@
 新增 wake.detected 和 audio.output.level；旧连接保持 1.0 主题范围。
 
 [反馈事件决策](../../../docs/0.0.1/contracts/反馈事件决策.md) · [插件开发与订阅示例](../../../docs/0.0.1/插件开发与订阅示例.md)
+
+## RPC 1.1 可选账户能力（默认关闭）
+
+新增 provider.balance.status / authorize / query / disconnect 四条宿主→Provider 定向命令，
+以及 provider.describe 结果的可选 balance 对象（凭据模式白名单）。
+仅对协商 RPC 1.1、且 hello 请求、宿主能力交集、describe 三处同时声明
+`balance.query` 与唯一模式标记的受信 Provider 生效；1.0 与旧端不支持，不试发、不降级猜测。
+
+`provider.balance.query` 是余额及消费的唯一入口，仅手动刷新一次；
+status/authorize/disconnect 仅 OAuth 模式，Key 模式误调返回 unsupported_capability。
+成功快照的数量为十进制字符串，按上游精度原样保留；可选字段缺失即省略，不补零。
+
+成功调用 41–48 行为 OAuth 正常路径与 Key 模式示例，49–50 行为 Key 模式固定端点查询；
+错误调用 41–44 行为授权失效与 Key 模式误调。契约见
+[Provider 余额查询契约](../../../docs/0.0.1/contracts/Provider余额查询契约.md)，
+官方依据见 [MOSS MCP 存盘](../../../docs/common/MOSS/MCP/README.md)。

@@ -38,3 +38,7 @@
 {"kind": "error", "payload": {"code": "busy", "message": "接收队列已满", "retryable": true}, "name": "tool.request", "replyTo": "p:19", "id": "h:19", "sessionId": "s1"}
 {"kind": "command", "name": "tool.invoke", "id": "h:20", "payload": {"callId": "demo", "name": "clock", "arguments": {}}, "timeoutMs": 30000, "sessionId": "s1"}
 {"kind": "error", "payload": {"code": "busy", "message": "接收队列已满", "retryable": true}, "name": "tool.invoke", "replyTo": "h:20", "id": "p:20", "sessionId": "s1"}
+{"kind": "command", "name": "provider.balance.query", "id": "h:26", "payload": {}, "timeoutMs": 30000}
+{"kind": "error", "payload": {"code": "auth_failed", "message": "账户授权已失效，请重新连接。", "retryable": false, "details": {"stage": "query"}}, "name": "provider.balance.query", "replyTo": "h:26", "id": "p:26"}
+{"kind": "command", "name": "provider.balance.authorize", "id": "h:27", "payload": {}, "timeoutMs": 120000}
+{"kind": "error", "payload": {"code": "unsupported_capability", "message": "当前供应商不支持该操作。", "retryable": false}, "name": "provider.balance.authorize", "replyTo": "h:27", "id": "p:27"}

@@ -6,7 +6,7 @@ global using static Netor.Saynextor.Providers.Moss.Protocol;
 
 namespace Netor.Saynextor.Providers.Moss;
 
-internal sealed class Fault(string code, string? field = null) : Exception(code)
+internal sealed class Fault(string code, string? field = null, string? stage = null) : Exception(code)
 {
     public string? Field => @field;
     public JsonObject Body() => new()
@@ -17,12 +17,14 @@ internal sealed class Fault(string code, string? field = null) : Exception(code)
             "invalid_argument" => "请检查指定字段的类型和取值。",
             "device_unavailable" => "默认录音或播放设备不可用，请检查系统默认设备。",
             "audio_backend_unavailable" => "供应商音频组件缺失或无法加载，请重新安装完整程序包。",
-            "auth_failed" => "服务拒绝鉴权，请检查密钥。",
+            // 余额通道（带 stage）是 OAuth 授权，不是语音密钥问题。
+            "auth_failed" => stage == null ? "服务拒绝鉴权，请检查密钥。" : "账户授权已失效，请重新连接。",
             "network_error" => "无法维持实时连接。",
             "unsupported_capability" => "当前版本不支持此能力。",
             _ => Message
         },
-        ["details"] = field == null ? new JsonObject() : new JsonObject { ["field"] = field }
+        ["details"] = stage != null ? new JsonObject { ["stage"] = stage }
+            : field == null ? new JsonObject() : new JsonObject { ["field"] = field }
     };
 }
 
@@ -47,13 +49,19 @@ internal static class Protocol
         JsonObject o = new()
         {
             ["id"] = "moss", ["version"] = typeof(Protocol).Assembly.GetName().Version!.ToString(3), ["protocolMajor"] = 1,
-            ["protocolMinor"] = 1, ["capabilities"] = new JsonArray(JsonValue.Create("doctor"), JsonValue.Create("voices.list"), JsonValue.Create("voices.preview"), JsonValue.Create("models.list"))
+            ["protocolMinor"] = 1, ["capabilities"] = new JsonArray(JsonValue.Create("doctor"), JsonValue.Create("voices.list"), JsonValue.Create("voices.preview"), JsonValue.Create("models.list"), JsonValue.Create("balance.query"), JsonValue.Create("balance.oauth"))
         };
         if (!describe) o["role"] = "provider";
         else
         {
             o["displayName"] = "MOSS Live";
             o["configVersion"] = 1;
+            // 余额契约：MOSS 只允许 oauth + fixed + 空 configFields，绝不读取语音 apiKey。
+            o["balance"] = new JsonObject
+            {
+                ["credentialMode"] = "oauth", ["endpointMode"] = "fixed",
+                ["configFields"] = new JsonArray()
+            };
             o["configSchema"] = JsonNode.Parse("""
                 {"type":"object","required":["apiKey"],"additionalProperties":false,"properties":{
                   "apiKey":{"type":"string","title":"API 密钥","format":"secret","minLength":1},

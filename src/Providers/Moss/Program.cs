@@ -6,6 +6,7 @@ internal sealed partial class Program
     private readonly TaskCompletionSource broken = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Dictionary<string, Request> requests = new();
     private Live? live;
+    private readonly Balance balance = new();
     private long lastId;
     private bool shutdown, outputLevels;
 
@@ -134,6 +135,7 @@ internal sealed partial class Program
         }
         finally
         {
+            balance.Dispose();
             CancelPreview();
             await preview;
             if (live != null)
@@ -246,12 +248,52 @@ internal sealed partial class Program
                 case "provider.models.list":
                     _ = ListModels(r, Config(p));
                     return;
+                case "provider.balance.status":
+                    if (p.Count != 0) throw new Fault("invalid_argument", "payload");
+                    // 只读本实例本地授权，不联网，不保证远端仍有效。
+                    r.Reply(new() { ["authorized"] = balance.Authorized });
+                    return;
+                case "provider.balance.authorize":
+                    if (p.Count != 0) throw new Fault("invalid_argument", "payload");
+                    _ = AuthorizeBalance(r);
+                    return;
+                case "provider.balance.query":
+                    if (p.Count != 0) throw new Fault("invalid_argument", "payload");
+                    _ = QueryBalance(r);
+                    return;
+                case "provider.balance.disconnect":
+                    if (p.Count != 0) throw new Fault("invalid_argument", "payload");
+                    r.Reply(new() { ["authorized"] = balance.Disconnect() });
+                    return;
                 case "provider.voices.preview":
                     throw new Fault("unsupported_method");
                 default: throw new Fault("unsupported_method");
             }
         }
         catch (Fault error) { r.Reply(error: error); }
+    }
+
+    private async Task AuthorizeBalance(Request r)
+    {
+        try
+        {
+            bool authorized = await balance.Authorize(r.Deadline.Token);
+            r.Reply(new() { ["authorized"] = authorized });
+        }
+        catch (OperationCanceledException) { r.Reply(error: new Fault("cancelled")); }
+        catch (HttpRequestException) { r.Reply(error: new Fault("network_error")); }
+        catch (Fault error) { r.Reply(error: error); }
+        catch (Exception) { r.Reply(error: new Fault("internal_error")); }
+    }
+
+    private async Task QueryBalance(Request r)
+    {
+        try { r.Reply(await balance.Query(r.Deadline.Token)); }
+        catch (OperationCanceledException) { r.Reply(error: new Fault("cancelled")); }
+        catch (HttpRequestException) { r.Reply(error: new Fault("network_error")); }
+        catch (System.Text.Json.JsonException) { r.Reply(error: new Fault("protocol_error")); }
+        catch (Fault error) { r.Reply(error: error); }
+        catch (Exception) { r.Reply(error: new Fault("internal_error")); }
     }
 
     private static async Task Release(Live? session, Request r)

@@ -16,5 +16,8 @@
     <Compile Include="../../Unit/AnimationRestartBudgetTests.cs" Link="AnimationRestartBudgetTests.cs" />
     <Compile Include="../../../src/Providers/Moss/PlaybackMeter.cs" Link="PlaybackMeter.cs" />
     <Compile Include="../../Unit/UsageRecorderTests.cs" Link="UsageRecorderTests.cs" />
+    <Compile Include="../../../src/Providers/Moss/BalanceSnapshot.cs" Link="BalanceSnapshot.cs" />
+    <Compile Include="../../Unit/BalanceProbe.cs" Link="BalanceProbe.cs" />
+    <Compile Include="../../Unit/BalanceContractTests.cs" Link="BalanceContractTests.cs" />
   </ItemGroup>
 </Project>

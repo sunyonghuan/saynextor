@@ -1,0 +1,47 @@
+{
+  "capturedAt": "2026-12-22",
+  "note": "真实联调抓取。get_usage 无 outputSchema，仅返回英文散文文本。",
+  "tool_descriptor": {
+    "name": "get_usage",
+    "description": "Check the account's credits and usage.\n\nReports available/frozen credits, today's and this month's spending, 7-day daily average, and estimated days remaining when there is recent usage.",
+    "inputSchema": {
+      "properties": {},
+      "required": [],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "outputSchema": null
+  },
+  "initialize_result": {
+    "protocolVersion": "2025-06-18",
+    "capabilities": {
+      "resources": {},
+      "tools": {
+        "listChanged": true
+      }
+    },
+    "serverInfo": {
+      "name": "moss-mcp",
+      "version": "dev"
+    }
+  },
+  "tools_call_result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Available credits: 766.81 (0.00 frozen)\nUsed today: 178.59; used this month: 186.10\nAverage over the last 7 days: 25.88 per day; at this rate the available credits last about 29 days.\n"
+      }
+    ]
+  },
+  "http": {
+    "initialize": 200,
+    "notifications/initialized": 202,
+    "tools/call": 200,
+    "contentType": "application/json"
+  }
+}

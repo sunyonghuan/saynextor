@@ -62,6 +62,7 @@ internal static partial class Program
         AnimationRestartBudgetTests.Run();
         TrayFramesTests.Run();
         UsageRecorderTests.Run();
+        BalanceContractTests.Run();
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddEventHub();
