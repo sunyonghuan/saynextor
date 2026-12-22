@@ -1,0 +1,16 @@
+{
+  "id": "local",
+  "role": "provider",
+  "version": "0.0.1",
+  "displayName": "本地语音",
+  "description": "语音供应商：本地 STT 与播放在本机完成，LLM 经 Madorin AI Runtime 调用，TTS 使用微软在线晓晓。",
+  "protocolMajor": 1,
+  "entrypoints": {
+    "win-x64": "win-x64/local.provider.exe",
+    "win-arm64": "win-arm64/local.provider.exe",
+    "linux-x64": "linux-x64/local.provider",
+    "linux-arm64": "linux-arm64/local.provider",
+    "osx-x64": "osx-x64/local.provider",
+    "osx-arm64": "osx-arm64/local.provider"
+  }
+}
