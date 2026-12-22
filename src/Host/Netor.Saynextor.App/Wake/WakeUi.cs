@@ -159,7 +159,7 @@ internal sealed partial class MainWindow
                 VoiceLog.Mark(VoiceStage.ConfigReady);
                 await _voice.StartAsync(provider, _config, _catalog.For("tools").Where(t => Prefs.EnabledTools.Contains(t.Id)).ToArray());
             }
-            else if (provider != null && IsBundledMoss(provider) && Prefs.Voice.TryGetValue(provider.Id, out var saved) && !string.IsNullOrWhiteSpace(saved?.ApiKey))
+            else if (provider != null && Prefs.Voice.TryGetValue(provider.Id, out var saved) && !string.IsNullOrWhiteSpace(saved?.ApiKey))
                 await RestoreAndStart(provider, saved, attempt.Token);
             else
             {

@@ -161,7 +161,8 @@ internal sealed partial class MainWindow
             var draftKey = (selected.Id, version);
             var draft = _drafts.GetValueOrDefault(draftKey);
             var sharedRows = new List<Control>();
-            // Only the bundled MOSS schema has a fixed upstream and a known API-key slot.
+            // Persisted keys are restored for any provider exposing a secret apiKey slot
+            // without a user-supplied endpoint; the fixed upstream row is MOSS-only.
             bool persistKey =
                 fields["apiKey"]?["format"]?.GetValue<string>() == "secret" &&
                 !fields.ContainsKey("endpoint") && !fields.ContainsKey("url");
@@ -170,7 +171,7 @@ internal sealed partial class MainWindow
             var secrets = new HashSet<string>();
             var rows = new List<Control>();
             var extrasPanel = new List<Control>();
-            if (persistKey)
+            if (persistKey && selected.Id == "moss")
             {
                 var endpoint = new TextBox { Text = "wss://api.mosi.cn/v1/realtime", IsReadOnly = true };
                 CompactField(endpoint);
@@ -749,12 +750,7 @@ internal sealed partial class MainWindow
                 !Prefs.Voice.TryGetValue(provider.Id, out var current) || current != saved)
                 throw new InvalidDataException();
         }
-        var config = new JsonObject { ["apiKey"] = saved.ApiKey };
-        if (saved.Model != null) config["model"] = saved.Model;
-        var common = Prefs.Resolve(saved);
-        if (common.WelcomeText != null) config["welcomeText"] = common.WelcomeText;
-        if (!string.IsNullOrWhiteSpace(common.Instructions)) config["instructions"] = common.Instructions;
-        if (saved.VoiceId != null) config["voiceId"] = saved.VoiceId;
+        JsonObject config;
         await using (var peer = await PluginPeer.OpenAsync(provider, token: token))
         {
             var desc = await peer.CallAsync("provider.describe", new(), token: token);
@@ -765,6 +761,7 @@ internal sealed partial class MainWindow
                 fields["apiKey"]?["format"]?.GetValue<string>() != "secret" ||
                 fields.ContainsKey("endpoint") || fields.ContainsKey("url"))
                 throw new InvalidDataException();
+            config = SavedConfig(fields, saved);
             var reply = await peer.CallAsync("provider.configure", new() { ["config"] = config.DeepClone() }, token: token);
             if (reply["valid"]?.GetValue<bool>() != true) throw new InvalidDataException();
         }
@@ -773,6 +770,32 @@ internal sealed partial class MainWindow
         _validated = provider;
         _config = config;
         await _voice.StartAsync(provider, config, _catalog.For("tools").Where(t => Prefs.EnabledTools.Contains(t.Id)).ToArray());
+    }
+
+    // Rebuilds a saved configuration from the persisted secret and per-field values, so a
+    // provider whose key slot is persisted can be restored after a restart without
+    // knowing its schema in advance.
+    private JsonObject SavedConfig(JsonObject fields, VoiceOptions saved)
+    {
+        var common = Prefs.Resolve(saved);
+        var config = new JsonObject { ["apiKey"] = saved.ApiKey };
+        foreach (var (key, _) in fields)
+        {
+            switch (key)
+            {
+                case "apiKey": break;
+                case "model" when saved.Model != null: config[key] = saved.Model; break;
+                case "voiceId" when saved.VoiceId != null: config[key] = saved.VoiceId; break;
+                case "welcomeText" when common.WelcomeText != null: config[key] = common.WelcomeText; break;
+                case "instructions" when !string.IsNullOrWhiteSpace(common.Instructions):
+                    config[key] = common.Instructions; break;
+                default:
+                    if (key is not ("model" or "voiceId" or "welcomeText" or "instructions") &&
+                        saved.Fields?.GetValueOrDefault(key) is { } value) config[key] = value;
+                    break;
+            }
+        }
+        return config;
     }
 
     private sealed record ModelPage(IReadOnlyList<ModelEntry> Items, string? Next, string Source, DateTimeOffset UpdatedAt);
