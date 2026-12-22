@@ -29,7 +29,8 @@ if ($Help) {
   publish.cmd -p win-x64 -j local,mcp
   publish.cmd -PlanOnly
   publish.cmd -p all -PlanOnly
-  Local 的 Worker 取自 SAYNEXTOR_WORKER_ROOT 或同级 Runtime 仓库，STT/VAD 模型按仓库清单随包复制。
+  Local 的 Worker 取自 SAYNEXTOR_WORKER_ROOT 或同级 Runtime 仓库；STT/VAD 模型不打入发布包，
+  由独立模型包分发（models-pack）。
 "@
     return
 }
@@ -64,7 +65,7 @@ if ($PlanOnly) {
     foreach ($rid in $targets) {
         Write-Output "[$rid] $($selected -join ',')"
         if ('local' -in $selected) {
-            Write-Output "  local/models: stt/*/manifest.json, vad/manifest.json and listed files"
+            Write-Output "  local/models: not packaged; STT/VAD models ship as the separate model package"
             $workers = @(Get-VoiceWorkers $rid)
             if ($workers.Count) { Write-Output "  local/workers: $($workers -join ',')" }
             else { Write-Output '  local: no bundled worker (unsupported_capability)' }
@@ -73,9 +74,8 @@ if ($PlanOnly) {
     return
 }
 # Check all requested RIDs before any build or install. Avoid a partially published version.
-$voiceModels = @()
+# STT/VAD models are never packaged into releases; they ship as the separate model package.
 if ('local' -in $selected) {
-    $voiceModels = @(Get-VoiceModelFiles)
     foreach ($rid in $targets) { $null = Get-VoiceWorkerFiles $rid }
 }
 foreach ($rid in $targets) {
@@ -87,7 +87,7 @@ foreach ($rid in $targets) {
             $raw = Join-Path ([IO.Path]::GetTempPath()) "saynextor-$([guid]::NewGuid().ToString('N'))"
             try {
                 Publish-Component $id $rid $raw Release $Version $true
-                Copy-NativePackage $id $rid $raw $bundle $voiceModels
+                Copy-NativePackage $id $rid $raw $bundle
             } finally {
                 if (Test-Path -LiteralPath $raw) { Remove-Item -LiteralPath $raw -Recurse -Force }
             }

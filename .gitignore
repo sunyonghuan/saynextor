@@ -25,7 +25,8 @@ Thumbs.db
 /resources/account.md
 
 !/native/win-x64/SDL2.dll
-/releases/
+/releases/*
+!/releases/README.md
 /src/Tools/Mcp/data/mcp/
 /data/
 

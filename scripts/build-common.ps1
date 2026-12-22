@@ -260,7 +260,7 @@ function Publish-Component([string]$Id,[string]$Rid,[string]$Output,[string]$Con
     if (!(Test-Path -LiteralPath "$dest/$exe" -PathType Leaf)) { throw "Missing entry: $dest/$exe" }
     if ($Id -eq 'local') {
         Install-VoiceWorkers $Rid $dest
-        # Release copies models directly into the filtered bundle, not the SDK scratch tree.
+        # Debug start.cmd keeps local STT/VAD models; releases never package them.
         if (!$release) { Install-VoiceModels $dest }
     }
     if (Uses-Sdl $Id) { Install-Sdl $Rid $dest }
@@ -274,7 +274,7 @@ function Publish-Component([string]$Id,[string]$Rid,[string]$Output,[string]$Con
 }
 
 # Keep the payload separate from SDK output and never ship mutable settings.
-function Copy-NativePackage([string]$Id,[string]$Rid,[string]$Raw,[string]$Bundle,[object[]]$VoiceModels) {
+function Copy-NativePackage([string]$Id,[string]$Rid,[string]$Raw,[string]$Bundle) {
     $win = $Rid.StartsWith('win-')
     $mac = $Rid.StartsWith('osx-')
     $src = $Raw
@@ -308,7 +308,6 @@ function Copy-NativePackage([string]$Id,[string]$Rid,[string]$Raw,[string]$Bundl
     }
     if ($Id -eq 'local') {
         foreach ($name in (Get-VoiceWorkers $Rid)) { $required += "workers/$name" }
-        Install-VoiceModels $dest $VoiceModels
     }
     if ($Id -in 'app','local') {
         if ($win) { $required += @('onnxruntime.dll','sherpa-onnx-c-api.dll') }
