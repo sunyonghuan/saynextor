@@ -230,7 +230,10 @@ internal sealed partial class Program
                 case "session.tools":
                     if (live != null && !live.Completion.IsCompleted)
                     {
-                        live.UpdateDirectory(r);
+                        // Before Connected the pump cannot confirm an update yet: accept it now and
+                        // let Initialize send it with the first session.update.
+                        if (live.AcceptsStagedDirectory) live.StageDirectory(r);
+                        else live.UpdateDirectory(r);
                         return;
                     }
                     directory = ToolDirectory.Read(p, directory);

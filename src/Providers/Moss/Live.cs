@@ -135,6 +135,8 @@ internal sealed partial class Live(Request start, Action<string, string?, JsonOb
                 throw new Fault("invalid_argument", "voiceId");
             voiceConfirmed = true;
         }
+        // A directory the Host sent during the startup window was ACKed on arrival; send it now.
+        if (TakeStagedDirectory() is { } stagedDir) Catalog = stagedDir;
         // Rules and tools share one update and are confirmed before any audio is enabled.
         var session = new JsonObject();
         if (c.Str("instructions") is string rules && !string.IsNullOrWhiteSpace(rules)) session["instructions"] = rules;
@@ -159,6 +161,7 @@ internal sealed partial class Live(Request start, Action<string, string?, JsonOb
                 if (data.Str("error") is { Length: > 0 }) throw new Fault("invalid_argument", tools ? "items" : "instructions");
             }
             if (tools) toolsReady = Confirmed(Catalog!, data);
+            ToolsLog($"initial session.update sent tools={Catalog?.Names.Count ?? 0} ready={toolsReady}");
         }
         // Devices open only after the session is fully configured, exactly as the protocol orders it.
         Phase(VoiceStage.Device);

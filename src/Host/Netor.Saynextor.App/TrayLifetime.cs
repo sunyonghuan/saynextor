@@ -1,5 +1,6 @@
 ﻿using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Threading;
 using Netor.Saynextor.Core;
 
 namespace Netor.Saynextor.App;
@@ -13,6 +14,12 @@ internal sealed partial class MainWindow
     private Win32Tray? windowsTray;
     private TrayIcon? tray;
     private NativeMenuItem? trayHangup, trayInterrupt;
+    // 非 Windows 分支（macOS）用 Avalonia TrayIcon 换图：同一套帧名，同一节奏。
+    private readonly DispatcherTimer trayMotion = new() { Interval = TimeSpan.FromMilliseconds(TrayFrames.IntervalMs) };
+    private readonly Dictionary<string, WindowIcon> trayFrames = new();
+    private TrayMotion trayKind;
+    private string trayShown = "";
+    private int trayStep;
 
     private void InitializeTray()
     {
@@ -42,6 +49,8 @@ internal sealed partial class MainWindow
                 Add("完全退出", TrayCommand.Exit);
                 tray = new TrayIcon { Icon = Icon, Menu = menu, IsVisible = true };
                 tray.Clicked += (_, _) => RestoreWindow();
+                trayMotion.Tick += (_, _) => { trayStep++; ShowTrayFrame(); };
+                ShowTrayFrame();   // 初始一帧与 Win32 分支一致：idle 静态眼
                 // Avalonia 12 creates the native implementation on attach.
                 var icons = TrayIcon.GetIcons(app);
                 if (icons == null) TrayIcon.SetIcons(app, new TrayIcons { tray });
@@ -67,11 +76,30 @@ internal sealed partial class MainWindow
     {
         windowsTray?.Dispose();
         windowsTray = null;
+        trayMotion.Stop();
         if (tray is not { } icon) return;
         tray = null;
+        trayShown = "";
         trayHangup = trayInterrupt = null;
         if (Application.Current is { } app) TrayIcon.GetIcons(app)?.Remove(icon);
         icon.Dispose();
+        foreach (var frame in trayFrames.Values) frame.Dispose();
+        trayFrames.Clear();
+    }
+
+    private void ShowTrayFrame()
+    {
+        if (tray == null) return;
+        var name = TrayFrames.Frame(trayKind, trayStep);
+        if (name == trayShown) return;
+        if (!trayFrames.TryGetValue(name, out var icon))
+        {
+            using var stream = typeof(MainWindow).Assembly.GetManifestResourceStream($"Assets/Tray/{name}.ico");
+            if (stream == null) return;
+            trayFrames.Add(name, icon = new WindowIcon(stream));
+        }
+        trayShown = name;
+        tray.Icon = icon;
     }
 
     private void RequestExit()
@@ -109,10 +137,19 @@ internal sealed partial class MainWindow
     {
         if (_closing || (tray == null && windowsTray == null)) return;
         var tip = $"Saynextor · {(Idle ? _wakeState : StateLabel)}";
-        windowsTray?.Update(tip, CanTrayInterrupt, CanTrayHangup);
+        var motion = TrayFrames.For(Idle ? null : _snapshot.State);
+        windowsTray?.Update(tip, CanTrayInterrupt, CanTrayHangup, motion);
         if (tray == null) return;
         tray.ToolTipText = tip;
         trayHangup!.IsEnabled = CanTrayHangup;
         trayInterrupt!.IsEnabled = CanTrayInterrupt;
+        if (motion != trayKind)
+        {
+            trayKind = motion;
+            trayStep = 0;
+            if (motion == TrayMotion.Still) trayMotion.Stop();
+            else if (!trayMotion.IsEnabled) trayMotion.Start();
+        }
+        ShowTrayFrame();
     }
 }

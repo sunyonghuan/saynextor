@@ -35,6 +35,8 @@ public sealed class VoiceSession(IPublisher publisher)
 
     private ToolScope? tools;
     private int lastToolCalls;   // survives tools = null so the idle event still carries the count
+    /// <summary>Host-level owner of resident tools plugins (mcp). Set once at startup; borrowed by every scope.</summary>
+    public ToolRegistry? Registry { get; set; }
 
     public void EnableTool(Plugin plugin, bool enabled)
     {
@@ -58,7 +60,7 @@ public sealed class VoiceSession(IPublisher publisher)
             scope = tools = new ToolScope(id, token, Events, message =>
             {
                 lock (gate) if (session == id && !token.IsCancellationRequested) Commit(note: message);
-            });
+            }, Registry);
             finished = new(TaskCreationOptions.RunContinuationsAsynchronously);
             sentStart = interrupting = false;
             Commit("starting", note: "");

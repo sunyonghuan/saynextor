@@ -19,6 +19,23 @@ public static class McpToolCatalog
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     /// <summary>
+    /// Prefixes a tool description with its MCP origin so the voice model can identify it. The model
+    /// only sees name + description; without this it describes MCP tools as "containers" and answers
+    /// "no MCP tools" when asked. Idempotent: an already-marked description is returned unchanged.
+    /// </summary>
+    public static string WithOrigin(string description, string serverId, string? displayName)
+    {
+        string label = string.IsNullOrWhiteSpace(displayName) ? serverId : displayName.Trim();
+        string marker = $"[MCP {label}] ";
+        if (description.StartsWith("[MCP ", StringComparison.Ordinal)) return description;
+        return marker + description;
+    }
+
+    /// <summary>True when the Host would accept this local name: ASCII letter, then letters/digits/underscore.</summary>
+    public static bool IsPublishableLocalName(string name) =>
+        !string.IsNullOrEmpty(name) && ValidToolName.IsMatch(name);
+
+    /// <summary>
     /// Encodes the local name the Host will see. The Host accepts only
     /// [A-Za-z][A-Za-z0-9_]* for a plugin tool name, so a dotted form such as
     /// "server.tool" can never be published. The length prefix keeps the pair

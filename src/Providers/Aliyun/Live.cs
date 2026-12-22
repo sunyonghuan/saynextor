@@ -156,6 +156,8 @@ internal sealed partial class Live(Request start, Action<string, string?, JsonOb
             Phase(VoiceStage.Voice);
             session["voice"] = voice;
         }
+        // A directory the Host sent during the startup window was ACKed on arrival; send it now.
+        if (TakeStagedDirectory() is { } stagedDir) Catalog = stagedDir;
         if (c.Str("instructions") is string rules && !string.IsNullOrWhiteSpace(rules))
         {
             Phase(VoiceStage.Instructions);
@@ -176,6 +178,10 @@ internal sealed partial class Live(Request start, Action<string, string?, JsonOb
             if (got != want) throw new Fault("invalid_argument", "voiceId");
         }
         if (tools) toolsReady = Confirmed(Catalog!, confirmed);
+        var echoed = confirmed?["tools"] as JsonArray;
+        ToolsLog($"initial session.update sent tools={Catalog?.Names.Count ?? 0} ready={toolsReady} echo={(echoed is null ? "absent" : echoed.Count.ToString())} keys=[{string.Join(",", confirmed?.Select(k => k.Key) ?? [])}]");
+        ToolsLog("sent names=[" + string.Join(",", Catalog?.Names.Keys ?? Enumerable.Empty<string>()) + "]");
+        ToolsLog($"instructions len={(session["instructions"]?.GetValue<string>()?.Length ?? 0)} voice={session["voice"]} model={model}");
         Phase(VoiceStage.Device);
         devices ??= OpenDevices(token);
         await devices;

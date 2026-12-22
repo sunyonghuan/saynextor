@@ -1,4 +1,4 @@
-﻿using System.Runtime.InteropServices;
+using System.Runtime.InteropServices;
 using Avalonia.Controls;
 using Avalonia.Threading;
 
@@ -17,9 +17,15 @@ internal sealed unsafe partial class Win32Tray : IDisposable
     private readonly Action<TrayCommand> execute;
     private readonly uint taskbarCreated;
     private readonly DispatcherTimer retry = new() { Interval = TimeSpan.FromSeconds(2) };
+    // 只在活跃态走动：idle 时停表，图标保持一帧不动。
+    private readonly DispatcherTimer motion = new() { Interval = TimeSpan.FromMilliseconds(TrayFrames.IntervalMs) };
+    private readonly Dictionary<string, nint> icons = new();
     private NotifyIconData data;
     private bool registered, disposed, menuOpen, interrupt, hangup;
     private string? tooltip;
+    private TrayMotion kind;
+    private string current = "";
+    private int step, pixelSize;
 
     internal Win32Tray(Window window, Action<TrayCommand> execute)
     {
@@ -33,44 +39,69 @@ internal sealed unsafe partial class Win32Tray : IDisposable
         data.Flags = MessageFlag | IconFlag | TipFlag;
         taskbarCreated = RegisterWindowMessageW("TaskbarCreated");
         retry.Tick += Retry;
-        data.Icon = LoadTrayIcon();
-        if (data.Icon == 0) throw new InvalidOperationException("Missing tray HICON");
+        motion.Tick += NextFrame;
+        pixelSize = TrayIconFrames.SystemSize();
         try { Win32Properties.AddWndProcHookCallback(owner, WindowProc); }
-        catch { DestroyIcon(data.Icon); throw; }
+        catch { ReleaseIcons(); throw; }
+        Show("idle");
+        if (data.Icon == 0) throw new InvalidOperationException("Missing tray HICON");
     }
 
-    private static nint LoadTrayIcon()
+    private void NextFrame(object? sender, EventArgs args)
     {
-        // CreateIconFromResourceEx expects one frame. Prefer the closest ICO
-        // size at or above the system small-icon size to avoid upscaling.
-        int width = GetSystemMetrics(49), height = GetSystemMetrics(50);
-        using var image = typeof(Win32Tray).Assembly.GetManifestResourceStream("Assets/Saynextor.ico")!;
-        using var reader = new BinaryReader(image);
-        image.Position = 4;
-        int count = reader.ReadUInt16();
-        int best = 0, offset = 0, length = 0;
-        for (int i = 0; i < count; i++)
-        {
-            image.Position = 6 + 16 * i;
-            int size = reader.ReadByte();
-            if (size == 0) size = 256;
-            if (best >= width ? size < width || size >= best : size <= best) continue;
-            best = size;
-            image.Position += 7;
-            length = reader.ReadInt32();
-            offset = reader.ReadInt32();
-        }
-        image.Position = offset;
-        var frame = reader.ReadBytes(length);
-        fixed (byte* pixels = frame)
-            return CreateIconFromResourceEx(pixels, (uint)frame.Length, 1, 0x30000, width, height, 0);
+        if (disposed) return;
+        step++;
+        SyncSize();
+        Show(TrayFrames.Frame(kind, step));
     }
 
-    internal void Update(string tip, bool canInterrupt, bool canHangup)
+    private void SyncSize()
+    {
+        int size = TrayIconFrames.SystemSize();
+        if (size == pixelSize) return;
+        // 换了 DPI：旧尺寸的 HICON 全部作废，按新尺寸重取当前帧。
+        pixelSize = size;
+        ReleaseIcons();
+        current = "";
+    }
+
+    private void Show(string name)
+    {
+        if (disposed || name == current) return;
+        if (!icons.TryGetValue(name, out var icon))
+        {
+            icon = TrayIconFrames.Load(name, pixelSize);
+            if (icon == 0) return;
+            icons.Add(name, icon);
+        }
+        current = name;
+        data.Icon = icon;
+        if (registered && !Notify(Modify)) registered = false;
+    }
+
+    private void ReleaseIcons()
+    {
+        foreach (var icon in icons.Values)
+            if (icon != 0) TrayIconFrames.DestroyIcon(icon);
+        icons.Clear();
+    }
+
+    internal void Update(string tip, bool canInterrupt, bool canHangup, TrayMotion state)
     {
         interrupt = canInterrupt;
         hangup = canHangup;
-        if (disposed || (registered && tip == tooltip)) return;
+        if (disposed) return;
+        SyncSize();
+        if (state != kind)
+        {
+            kind = state;
+            step = 0;
+            if (kind == TrayMotion.Still) motion.Stop();
+            else if (!motion.IsEnabled) motion.Start();
+        }
+        // 幂等：只有帧名真的变了（或刚换了 DPI）才发 MODIFY。
+        Show(TrayFrames.Frame(kind, step));
+        if (registered && tip == tooltip) return;
         tooltip = tip;
         fixed (char* text = data.Tip)
         {
@@ -155,11 +186,13 @@ internal sealed unsafe partial class Win32Tray : IDisposable
     {
         if (disposed) return;
         disposed = true;
+        motion.Stop();
+        motion.Tick -= NextFrame;
         retry.Stop();
         retry.Tick -= Retry;
         if (menuOpen) EndMenu();
         Notify(Delete);
-        DestroyIcon(data.Icon);
+        ReleaseIcons();
         Win32Properties.RemoveWndProcHookCallback(owner, WindowProc);
     }
 
@@ -188,13 +221,6 @@ internal sealed unsafe partial class Win32Tray : IDisposable
     private static partial int Shell_NotifyIconW(uint operation, NotifyIconData* data);
     [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
     private static partial uint RegisterWindowMessageW(string name);
-    [LibraryImport("user32.dll")]
-    private static partial int GetSystemMetrics(int index);
-    [LibraryImport("user32.dll")]
-    private static partial nint CreateIconFromResourceEx(byte* bits, uint size, int icon, uint version,
-        int width, int height, uint flags);
-    [LibraryImport("user32.dll")]
-    private static partial int DestroyIcon(nint icon);
     [LibraryImport("user32.dll")]
     private static partial int GetCursorPos(out Point point);
     [LibraryImport("user32.dll")]

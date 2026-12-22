@@ -15,6 +15,8 @@ internal sealed partial class MainWindow
     private VoiceSession _voice = null!;
     private VoiceView _snapshot = null!;
     private UsageRecorder _usage = null!;
+    // Resident tools (mcp) are started at host startup so their catalog is ready before any session.
+    private ToolRegistry _tools = null!;
     private int _page, _generation, _refreshPending;
     private TextBlock? _meter;
     private bool _closing;
@@ -47,6 +49,8 @@ internal sealed partial class MainWindow
         services.AddEventHub();
         var provider = services.BuildServiceProvider();
         _voice = new(provider.GetRequiredService<IPublisher>());
+        _tools = new ToolRegistry(message => Dispatcher.UIThread.Post(() => _notice.Text = message));
+        _voice.Registry = _tools;
         _snapshot = _voice.Current;
         _usage = new UsageRecorder(AppContext.BaseDirectory);
         var bus = provider.GetRequiredService<ISubscriber>();
@@ -65,6 +69,7 @@ internal sealed partial class MainWindow
             initialized = true;
             InitializeTray();
             SelectAnimation(Prefs.AnimationId);
+            StartResidentTools();
             if (_capture == null && Idle) Listen();
         };
         bool complete = false;
@@ -98,6 +103,7 @@ internal sealed partial class MainWindow
             Cleanup(() => IsEnabled = false);
             Cleanup(CancelCapture);
             Cleanup(_window.Cancel);
+            Cleanup(() => _tools.Dispose());
             // Independent cleanup: a failed device release must not strand a plugin.
             await Task.WhenAll(Drain(() => _released), Drain(_voice.StopAsync),
                 Drain(() => SwitchAnimation(null)), Drain(() => Task.WhenAll(_operations.ToArray())));
@@ -110,6 +116,13 @@ internal sealed partial class MainWindow
                 Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime lifetime)
                 lifetime.Shutdown(failed || animationExitUnconfirmed ? 1 : 0);
         };
+    }
+
+    // Resident plugins run from startup, not per session: a session's first tools snapshot is complete.
+    internal void StartResidentTools()
+    {
+        foreach (var tool in _catalog.For("tools"))
+            if (Prefs.EnabledTools.Contains(tool.Id)) _tools.Start(tool);
     }
 
     private void RefreshVoice()

@@ -14,6 +14,58 @@ if (args is ["--mcp-unit"])
     Console.WriteLine($"mcp-unit PASS in {mcpSw.ElapsedMilliseconds}ms");
     return 0;
 }
+// --mcp-cache <dataRoot> <mcp.tools.exe>: opens the real mcp worker via the host PluginPeer stack and
+// measures handshake -> first tools.catalog, then waits for a possible background refresh publication.
+if (args is ["--mcp-cache", var root, var mcpExe])
+{
+    var cacheSw = System.Diagnostics.Stopwatch.StartNew();
+    var catalogs = new System.Collections.Concurrent.ConcurrentQueue<(long At, long Rev, int Count)>();
+    await using var cachePeer = await PluginPeer.OpenAsync(new Plugin("tools", "mcp", "0.0.1", Path.GetFullPath(mcpExe)), handler: (f, ct) =>
+    {
+        if (f["name"]!.GetValue<string>() != "tools.catalog") return Task.FromResult(new JsonObject());
+        var p = f["payload"]!.AsObject();
+        catalogs.Enqueue((cacheSw.ElapsedMilliseconds, p["revision"]!.GetValue<long>(), ((JsonArray)p["items"]!).Count));
+        return Task.FromResult(new JsonObject { ["revision"] = p["revision"]!.GetValue<long>() });
+    }, subscriptions: new NoSubscriptions(), enabled: CancellationToken.None);
+    Console.WriteLine($"handshake {cacheSw.ElapsedMilliseconds}ms");
+    await Task.Delay(4000);
+    foreach (var c in catalogs) Console.WriteLine($"tools.catalog rev={c.Rev} items={c.Count} at {c.At}ms");
+    return catalogs.IsEmpty ? 1 : 0;
+}
+// --provider-tools <provider.exe> <config.json> <tools.json>: drives a real provider with the host
+// stack against a mock upstream and prints what session.update carried in "tools".
+if (args is ["--provider-tools", var provExe, var cfgPath, var toolsPath])
+{
+    var config = JsonNode.Parse(File.ReadAllText(cfgPath))!.AsObject();
+    var toolItems = (JsonArray)JsonNode.Parse(File.ReadAllText(toolsPath))!;
+    var updates = new System.Collections.Concurrent.ConcurrentQueue<string>();
+    await using var provPeer = await PluginPeer.OpenAsync(new Plugin("provider", "aliyun", "0.0.1", Path.GetFullPath(provExe)),
+        subscriptions: new NoSubscriptions(),
+        notification: (peer, frame) =>
+        {
+            if (frame["name"]!.GetValue<string>() is "provider.connection" or "provider.session.error")
+                Console.WriteLine($"  event {frame["name"]} {frame["payload"]?.ToJsonString()}");
+        });
+    var cfgReply = await provPeer.CallAsync("provider.configure", new JsonObject { ["config"] = config }, timeout: 5000);
+    Console.WriteLine($"provider.configure -> {cfgReply.ToJsonString()}");
+    var start = provPeer.CallAsync("session.start", new JsonObject { ["mode"] = "voice", ["config"] = config.DeepClone(),
+        ["inputDeviceId"] = "default", ["outputDeviceId"] = "default" }, "s-tools", 30000);
+    await Task.Delay(150);
+    // Exactly what ToolScope.Sync sends: host.hangup + every plugin item.
+    var items = new JsonArray(toolItems.Select(n => n!.DeepClone()).ToArray());
+    items.Insert(0, JsonNode.Parse("""{"name":"host.hangup","description":"hangup","inputSchema":{"type":"object","properties":{},"additionalProperties":false}}"""));
+    var toolsSw = System.Diagnostics.Stopwatch.StartNew();
+    try
+    {
+        var ack = await provPeer.CallAsync("session.tools", new JsonObject { ["revision"] = 1, ["items"] = items }, timeout: 30000);
+        Console.WriteLine($"session.tools ACK {toolsSw.ElapsedMilliseconds}ms -> {ack.ToJsonString()}");
+    }
+    catch (RpcFault e) { Console.WriteLine($"session.tools FAULT {toolsSw.ElapsedMilliseconds}ms -> {e.Message}"); }
+    try { var startResult = await start; Console.WriteLine($"session.start -> {startResult.ToJsonString()}"); }
+    catch (RpcFault e) { Console.WriteLine($"session.start FAULT -> {e.Message}"); }
+    try { await provPeer.CallAsync("plugin.shutdown", new JsonObject { ["reason"] = "done" }, timeout: 3000); } catch { }
+    return 0;
+}
 var exe = args.Length == 1 ? Path.GetFullPath(args[0]) : throw new ArgumentException("pass notes.tools.exe");
 var manifest = new Plugin("tools", "notes", "0.0.1", exe);
 int passed = 0, failed = 0;

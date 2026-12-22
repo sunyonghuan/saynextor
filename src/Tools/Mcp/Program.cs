@@ -46,13 +46,19 @@ try
             var config = JsonSerializer.Deserialize(ReadJsonArgument(args[1]), McpConfigJson.Default.McpConfig)?.Normalize();
             if (config is null || McpConfigValidator.Validate(config).Count != 0)
             { Console.Error.WriteLine("invalid_config"); return 2; }
-            store.Write(config); Console.WriteLine("added"); return 0;
+            store.Write(config);
+            // Refresh the startup cache for this server now; failure here does not fail the add.
+            if (config.Enabled) await RefreshCacheAsync(config, dataRoot);
+            Console.WriteLine("added"); return 0;
         }
         case "remove" when args.Length >= 2:
         {
             bool missing = false;
             foreach (var id in args.Skip(1))
+            {
+                McpCatalogCache.Remove(dataRoot, id);
                 if (!store.Delete(id)) missing = true;
+            }
             if (missing) { Console.Error.WriteLine("not_found"); return 1; }
             Console.WriteLine("removed"); return 0;
         }
@@ -80,6 +86,9 @@ try
                 var handle = await McpServerManager.PrepareServerAsync(candidate, deadline.Token);
                 int tools = handle.Catalog.Items.Count;
                 handle.Dispose();
+                // Only a test of the exact stored config may refresh the cache (an unsaved edit must not).
+                if (store.LoadAll().FirstOrDefault(c => c.Id == candidate.Id) is { } stored && SameMcpConfig(stored, input))
+                    McpCatalogCache.Save(dataRoot, candidate.Id, 1, handle.Catalog.Items);
                 Console.WriteLine($"{{\"ok\":true,\"tools\":{tools}}}");
                 return 0;
             }
@@ -128,6 +137,28 @@ catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or J
     });
     return 1;
 }
+
+// Connects one server and stores its catalog under revision 1; the worker assigns real revisions.
+async Task RefreshCacheAsync(McpConfig config, string dataRoot)
+{
+    try
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var handle = await McpServerManager.PrepareServerAsync(config, deadline.Token);
+        McpCatalogCache.Save(dataRoot, config.Id, 1, handle.Catalog.Items);
+        handle.Dispose();
+    }
+    catch (Exception) { /* The worker refreshes the cache on its next start; adding must still succeed. */ }
+}
+
+static bool SameMcpConfig(McpConfig left, McpConfig right) =>
+    left.Version == right.Version && left.Id == right.Id && left.Enabled == right.Enabled &&
+    left.DisplayName == right.DisplayName && left.Transport == right.Transport &&
+    left.Command == right.Command && left.WorkingDirectory == right.WorkingDirectory &&
+    left.Url == right.Url && left.Authorization == right.Authorization &&
+    left.Arguments.SequenceEqual(right.Arguments, StringComparer.Ordinal) &&
+    left.Environment.Count == right.Environment.Count &&
+    left.Environment.All(pair => right.Environment.TryGetValue(pair.Key, out var value) && value == pair.Value);
 
 static string ReadJsonArgument(string argument)
 {
@@ -241,7 +272,7 @@ static async Task<int> RunWorkerAsync()
             !payload.ContainsKey("protocolMinor") || !payload.ContainsKey("capabilities")) return 1;
 
         coordinator = new McpReloadCoordinator(new McpConfigStore(root),
-            McpServerManager.PrepareServerAsync, PublishCatalog, ReportDiagnostic);
+            (c, t) => McpServerManager.PrepareServerAsync(c, t), PublishCatalog, ReportDiagnostic, cacheRoot: root);
         watcher = McpConfigWatcher.Start(Path.Combine(root, "data", "mcp"), async (_, token) =>
         {
             await coordinator.ReloadConfigAsync(token);
@@ -364,7 +395,7 @@ static async Task<int> RunWorkerAsync()
                 await Reply(frame, new JsonObject { ["callId"] = callId, ["value"] = JsonNode.Parse(toolResult.GetRawText()) });
             }
             catch (OperationCanceledException) { await Reply(frame, error: "cancelled"); }
-            catch (KeyNotFoundException) { await Reply(frame, error: "tool_not_found"); }
+            catch (Exception ex) when (ex is KeyNotFoundException or InvalidOperationException) { await Reply(frame, error: "tool_not_found"); }
             catch { await Reply(frame, error: "internal_error"); }
             finally
             {

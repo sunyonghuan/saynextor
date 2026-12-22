@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Text.Json.Nodes;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -16,6 +17,8 @@ public sealed class McpReloadCoordinator : IAsyncDisposable
     {
         public McpToolCatalogResult Catalog { get; } = catalog ?? throw new ArgumentNullException(nameof(catalog));
         public McpToolRouter Router { get; } = router ?? throw new ArgumentNullException(nameof(router));
+        /// <summary>True for a handle built from the startup cache: it advertises tools but cannot route yet.</summary>
+        public bool FromCache { get; internal init; }
         internal Task? Retirement { get; set; }
         internal Action Dispose { get; } = dispose ?? throw new ArgumentNullException(nameof(dispose));
     }
@@ -29,6 +32,11 @@ public sealed class McpReloadCoordinator : IAsyncDisposable
     private readonly Func<long, McpToolCatalogResult, CancellationToken, Task<bool>> _publishCatalog;
     private readonly Action<McpServerManagerDiagnostic> _reportDiagnostic;
     private readonly Action<Generation>? _onCommitted;
+    // Startup cache (data/mcp/catalog-cache.json). A server without a live handle is first published
+    // from its cached catalog so the Host sees the tools at once; the real connection is then made in
+    // the background. Once live, a handle is never replaced by a cached one.
+    private readonly string? _cacheRoot;
+    private int _refreshing;
     private readonly object _loadGate = new();
     private readonly SemaphoreSlim _applyGate = new(1, 1);
     private readonly CancellationTokenSource _shutdown = new();
@@ -53,13 +61,15 @@ public sealed class McpReloadCoordinator : IAsyncDisposable
     public McpReloadCoordinator(McpConfigStore store,
         Func<McpConfig, CancellationToken, Task<ServerHandle>> prepareServer,
         Func<long, McpToolCatalogResult, CancellationToken, Task<bool>> publishCatalog,
-        Action<McpServerManagerDiagnostic> reportDiagnostic, Action<Generation>? onCommitted = null)
+        Action<McpServerManagerDiagnostic> reportDiagnostic, Action<Generation>? onCommitted = null,
+        string? cacheRoot = null)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
         _prepareServer = prepareServer ?? throw new ArgumentNullException(nameof(prepareServer));
         _publishCatalog = publishCatalog ?? throw new ArgumentNullException(nameof(publishCatalog));
         _reportDiagnostic = reportDiagnostic ?? throw new ArgumentNullException(nameof(reportDiagnostic));
         _onCommitted = onCommitted;
+        _cacheRoot = string.IsNullOrWhiteSpace(cacheRoot) ? null : cacheRoot;
         _dispose = new Lazy<Task>(ShutdownAsync);
     }
 
@@ -107,6 +117,9 @@ public sealed class McpReloadCoordinator : IAsyncDisposable
             }
             if (remaining is not null)
                 Volatile.Write(ref _state, _state with { Admitted = remaining.ToFrozenDictionary(StringComparer.Ordinal) });
+            if (_cacheRoot is not null)
+                foreach (var id in _state.Admitted.Keys)
+                    if (!desired.ContainsKey(id)) McpCatalogCache.Remove(_cacheRoot, id);
         }
         return Task.CompletedTask;
     }
@@ -150,6 +163,7 @@ public sealed class McpReloadCoordinator : IAsyncDisposable
         var servers = new Dictionary<string, ServerHandle>(StringComparer.Ordinal);
         var configs = new Dictionary<string, DesiredServer>(StringComparer.Ordinal);
         var prepared = new Dictionary<string, ServerHandle>(StringComparer.Ordinal);
+        var cleanup = new List<Task>();
         bool committed = false;
         try
         {
@@ -162,8 +176,17 @@ public sealed class McpReloadCoordinator : IAsyncDisposable
                 // Keep the actual running config on fallback, so a later Apply retries the edit.
                 var running = _running.GetValueOrDefault(id);
                 var admitted = ActiveServers.GetValueOrDefault(id);
-                bool reusable = admitted is not null && running?.Lifetime == entry.Lifetime;
-                if (entry.Config is { } config && (!reusable || !SameConfig(running!.Config!, config)))
+                bool reusable = admitted is not null && !admitted.FromCache && running?.Lifetime == entry.Lifetime;
+                // Startup cache: advertise the last known catalog immediately, before any network I/O.
+                // The background refresh (ScheduleRefresh) then connects for real and swaps the handle.
+                if (!reusable && admitted is not { FromCache: true } && TryFromCache(id) is { } seeded)
+                {
+                    prepared.Add(id, seeded);
+                    servers.Add(id, seeded);
+                    configs.Add(id, entry);
+                    continue;
+                }
+                if (entry.Config is { } config && !reusable)
                 {
                     try
                     {
@@ -172,6 +195,7 @@ public sealed class McpReloadCoordinator : IAsyncDisposable
                         prepared.Add(id, candidate); // Own it before validation or cancellation.
                         token.ThrowIfCancellationRequested();
                         ValidateCandidate(id, candidate);
+                        Persist(id, candidate.Catalog);
                         servers.Add(id, candidate);
                         configs.Add(id, entry);
                         continue;
@@ -183,6 +207,9 @@ public sealed class McpReloadCoordinator : IAsyncDisposable
                         Report("server_start_or_discovery_failed", id);
                         if (prepared.Remove(id, out var failed))
                             await Retire(id, failed).ConfigureAwait(false);
+                        // Keep the previous (cached) handle if it is still admitted, so a transient
+                        // connection failure does not make the tools vanish; ScheduleRefresh retries.
+                        if (admitted is { FromCache: true }) { servers.Add(id, admitted); configs.Add(id, running!); }
                     }
                 }
                 if (reusable)
@@ -207,10 +234,30 @@ public sealed class McpReloadCoordinator : IAsyncDisposable
                 return servers.Count != before;
             }
 
+            bool first = true;
             while (true)
             {
                 lock (_loadGate) PruneRevoked();
                 token.ThrowIfCancellationRequested();
+                if (first && committed is false && Active.Revision > 0 && SameCatalog(Active.Catalog, MergeCatalog(servers)) &&
+                    servers.Values.All(h => !h.FromCache))
+                {
+                    // Only live handles replaced cached ones and the advertised catalog is unchanged:
+                    // the Host already has this exact list, so no new revision is needed.
+                    lock (_loadGate)
+                    {
+                        foreach (var (id, server) in previous.Servers)
+                            if (servers.GetValueOrDefault(id) != server) server.Router.StopAccepting();
+                        _running = new Dictionary<string, DesiredServer>(configs, StringComparer.Ordinal);
+                        var same = new Generation(Active.Revision, Active.Catalog, servers.ToFrozenDictionary(StringComparer.Ordinal));
+                        Volatile.Write(ref _state, new State(same, same.Servers));
+                    }
+                    foreach (var (id, server) in previous.Servers)
+                        if (servers.GetValueOrDefault(id) != server) cleanup.Add(Retire(id, server));
+                    await Task.WhenAll(cleanup).ConfigureAwait(false);
+                    return true;
+                }
+                first = false;
                 long revision = checked(++_revision);
                 var catalog = MergeCatalog(servers);
                 token.ThrowIfCancellationRequested();
@@ -238,7 +285,11 @@ public sealed class McpReloadCoordinator : IAsyncDisposable
                 }
                 try { _onCommitted?.Invoke(next); }
                 catch (Exception) { Report("catalog_observer_failed"); }
-                if (!pending) return true;
+                if (!pending)
+                {
+                    ScheduleRefresh(servers.Values.Any(h => h.FromCache));
+                    return true;
+                }
 
                 // After ACK the correction belongs to the coordinator, not the caller.
                 token = _shutdown.Token;
@@ -255,7 +306,6 @@ public sealed class McpReloadCoordinator : IAsyncDisposable
         {
             // Never cancel a drain. Rollback owns only fresh handles; commit additionally owns
             // superseded handles. A retained fallback must not be stopped by either path.
-            var cleanup = new List<Task>();
             foreach (var (id, server) in prepared)
                 if (!committed || servers.GetValueOrDefault(id) != server)
                     cleanup.Add(Retire(id, server));
@@ -265,6 +315,54 @@ public sealed class McpReloadCoordinator : IAsyncDisposable
                         cleanup.Add(Retire(id, server));
             await Task.WhenAll(cleanup).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>Builds a sessionless handle from the startup cache, or null when there is no usable entry.</summary>
+    private ServerHandle? TryFromCache(string id)
+    {
+        if (_cacheRoot is null || McpCatalogCache.Load(_cacheRoot, id) is not { Items.Count: > 0 } cached) return null;
+        var mappings = new Dictionary<string, McpToolMapping>(StringComparer.Ordinal);
+        foreach (var item in cached.Items)
+            if (McpToolCatalog.DecodePublicLocal(item.Name) is var (serverId, tool) && serverId == id)
+                mappings[item.Name] = new McpToolMapping(serverId, tool);
+        if (mappings.Count != cached.Items.Count) return null;
+        var catalog = new McpToolCatalogResult(cached.Items, mappings.ToFrozenDictionary(StringComparer.Ordinal), FrozenSet<string>.Empty);
+        return new ServerHandle(catalog, new McpToolRouter(catalog, FrozenDictionary<string, IMcpToolSession>.Empty), () => { }) { FromCache = true };
+    }
+
+    /// <summary>Persists a freshly discovered catalog so the next start can publish it without connecting.</summary>
+    private void Persist(string id, McpToolCatalogResult catalog)
+    {
+        // The revision in the cache is informational only: each worker start renumbers from 1.
+        if (_cacheRoot is null) return;
+        McpCatalogCache.Save(_cacheRoot, id, 1, catalog.Items);
+    }
+
+    // A cached handle advertises tools but cannot route. Retry the live connection in the background
+    // (at most one retry loop at a time) until a real handle replaces it or the server goes away.
+    private void ScheduleRefresh(bool needed)
+    {
+        if (!needed || _cacheRoot is null || _stopping) return;
+        if (Interlocked.Exchange(ref _refreshing, 1) != 0) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(500).ConfigureAwait(false);
+                if (!_stopping) await ApplyAsync(_shutdown.Token).ConfigureAwait(false);
+            }
+            catch (Exception) { /* The next config change or reload retries. */ }
+            finally { Interlocked.Exchange(ref _refreshing, 0); }
+        });
+    }
+
+    private static bool SameCatalog(McpToolCatalogResult left, McpToolCatalogResult right)
+    {
+        if (left.Items.Count != right.Items.Count) return false;
+        var a = left.Items.OrderBy(i => i.Name, StringComparer.Ordinal).ToArray();
+        var b = right.Items.OrderBy(i => i.Name, StringComparer.Ordinal).ToArray();
+        return a.Zip(b).All(pair => pair.First.Description == pair.Second.Description &&
+            JsonNode.DeepEquals(pair.First.InputSchema, pair.Second.InputSchema));
     }
 
     private static bool SameConfig(McpConfig left, McpConfig right) =>

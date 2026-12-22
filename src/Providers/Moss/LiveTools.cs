@@ -12,6 +12,27 @@ internal sealed partial class Live
         if (!updates.Writer.TryWrite(request)) request.Reply(error: new Fault("busy"));
     }
 
+    // Startup window: the session pump is not running yet, so a directory that arrives before
+    // Connected cannot be confirmed through session.update. Accept it at once (the Host needs the
+    // ACK to finish its own startup), keep only the newest one, and let Initialize send it with
+    // the first session.update. Upstream rejection then surfaces as the session's own error.
+    private readonly object stagedGate = new();
+    private ToolDirectory? staged;
+    public bool AcceptsStagedDirectory => !active;
+    public void StageDirectory(Request request)
+    {
+        var next = ToolDirectory.Read(request.Payload, Catalog);
+        ToolDirectory? superseded;
+        lock (stagedGate) { superseded = staged; staged = next; }
+        request.Reply(new() { ["revision"] = next.Revision });
+    }
+    private ToolDirectory? TakeStagedDirectory()
+    {
+        ToolDirectory? taken;
+        lock (stagedGate) { taken = staged; staged = null; }
+        return taken;
+    }
+
     private static JsonObject Update(ToolDirectory next) => new()
     {
         ["action"] = "session.update",
@@ -63,6 +84,21 @@ internal sealed partial class Live
         if (updating is { } current) current.Request.Reply(error: new Fault("stale_session"));
         while (updates.Reader.TryRead(out var request)) request.Reply(error: new Fault("stale_session"));
     }
+    // Diagnostics for the tool directory actually handed to the upstream. Separate from voice.log
+    // because VoiceLog only admits a fixed set of codes.
+    private void ToolsLog(string line)
+    {
+        try
+        {
+            var dir = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "data", "diagnostics"));
+            using var mutex = new Mutex(false, "Local\\SaynextorToolsLog");
+            try { if (!mutex.WaitOne(50)) return; } catch (AbandonedMutexException) { }
+            try { File.AppendAllText(Path.Combine(dir.FullName, "tools.log"), $"{DateTime.UtcNow:O} {line}\n"); }
+            finally { mutex.ReleaseMutex(); }
+        }
+        catch (Exception) { }
+    }
+
     internal Func<string, JsonObject, Action<string>, CancellationToken, Task>? InvokeTool { get; init; }
     private readonly CancellationTokenSource toolLife = new();
     private readonly HashSet<string> seen = new(), awaitingAck = new(), cancelledCalls = new();
@@ -81,6 +117,7 @@ internal sealed partial class Live
                 Catalog = change.Next;
                 toolsReady = true;
                 change.Request.Reply(new() { ["revision"] = Catalog.Revision });
+                ToolsLog($"hot update confirmed rev={Catalog.Revision} tools={Catalog.Names.Count}");
             }
             else
             {

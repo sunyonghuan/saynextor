@@ -1,7 +1,7 @@
 ---
 name: saynextor-plugin-dev
 description: Saynextor 三条插件管线（animation 界面 / provider 语音 / tools 工具）的快速开发技能。覆盖 RPC v1.1 标准流协议、插件清单与生命周期、事件订阅、脚手架生成与模拟宿主验收。开发或修改 src/Animations、src/Providers、src/Tools 下任何插件，或编写新插件时使用。
-version: 1.3.3
+version: 1.3.4
 license: MIT
 user-invocable: true
 ---

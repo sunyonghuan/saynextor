@@ -4,15 +4,18 @@ using Netor.Saynextor.PluginRuntime;
 namespace Netor.Saynextor.Core;
 
 // One scope per provider pipe/session. No RPC awaits under gate.
-internal sealed class ToolScope(string session, CancellationToken lifetime, PluginEventBridge events, Action<string> note)
+internal sealed class ToolScope(string session, CancellationToken lifetime, PluginEventBridge events, Action<string> note,
+    ToolRegistry? registry = null)
 {
     private sealed class Source(Plugin plugin, CancellationToken token)
     {
         internal readonly Plugin Plugin = plugin;
-        internal readonly CancellationTokenSource Stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        internal CancellationTokenSource Stop = CancellationTokenSource.CreateLinkedTokenSource(token);
         internal PluginPeer? Peer;
         internal long Revision;
         internal Dictionary<string, JsonObject> Items = new();
+        /// <summary>Borrowed from the host-level registry: the process outlives this scope.</summary>
+        internal bool Resident;
     }
 
     private sealed record Call(string Name, JsonObject Args, Task<JsonObject> Result);
@@ -27,6 +30,10 @@ internal sealed class ToolScope(string session, CancellationToken lifetime, Plug
     private int invokes;
     public int InvokeCount { get { lock (gate) return invokes; } }
     private bool syncing;
+    private bool dirty; // a catalog change arrived while a sync was in flight
+    private Action<string>? registryChanged; // wired on first resident Enable
+    // Registry subscription is wired lazily on first Enable of a resident (C# primary constructors
+    // cannot carry instance initialisers that reference other instance members).
     private readonly JsonObject hangup = JsonNode.Parse("""
         {"name":"host.hangup","description":"仅在用户明确要求结束当前通话时挂断。","inputSchema":{"type":"object","properties":{},"additionalProperties":false}}
         """)!.AsObject();
@@ -36,38 +43,91 @@ internal sealed class ToolScope(string session, CancellationToken lifetime, Plug
         lock (gate)
         {
             if (plugin.Role != "tools" || plugin.Id == "host" || lifetime.IsCancellationRequested) return;
+            registry?.Start(plugin); // a resident that was stopped earlier is restarted on re-enable
             if (!enabled)
             {
                 disabled.Add(plugin.Id);
                 if (sources.Remove(plugin.Id, out var old))
                 {
-                    _ = old.Stop.CancelAsync();
-                    if (old.Peer != null) events.Remove(old.Peer);
-                    Changed();
+                    if (!old.Resident)
+                    {
+                        _ = old.Stop.CancelAsync();
+                        if (old.Peer != null) events.Remove(old.Peer);
+                    }
+                    if (old.Peer != null) Changed();
                 }
                 return;
             }
             if (sources.ContainsKey(plugin.Id)) return;
             disabled.Remove(plugin.Id);
+            if (registry is not null && ToolRegistry.IsResident(plugin.Id))
+            {
+                if (registryChanged is null)
+                {
+                    registryChanged = id => Task.Run(() => OnRegistryChanged(id));
+                    registry.Changed += registryChanged;
+                }
+                // Resident: borrow the registry's live catalog and peer. No process is started here,
+                // so the first snapshot after Attach already contains this plugin's tools.
+                var (peer, rev, items) = registry.Snapshot(plugin.Id);
+                var borrowed = new Source(plugin, lifetime)
+                {
+                    Resident = true, Peer = peer, Revision = rev, Items = items
+                };
+                sources.Add(plugin.Id, borrowed);
+                if (peer != null) Changed();
+                return;
+            }
+            ToolsLog($"Enable spawn {plugin.Id} registry={(registry is null ? "null" : "set")}");
             var source = new Source(plugin, lifetime);
             sources.Add(plugin.Id, source);
             workers.Add(Task.Run(() => Run(source)));
         }
     }
 
+    // Registry callback (outside gate). Refresh the borrowed snapshot; a peer loss drops the source.
+    private void OnRegistryChanged(string pluginId)
+    {
+        bool changed = false, lost = false;
+        lock (gate)
+        {
+            if (!sources.TryGetValue(pluginId, out var s) || !s.Resident) return;
+            if (lifetime.IsCancellationRequested) return;
+            var (peer, rev, items) = registry!.Snapshot(pluginId);
+            if (peer is null) { sources.Remove(pluginId); lost = true; }
+            else
+            {
+                s.Peer = peer; s.Revision = rev; s.Items = items;
+                changed = true;
+            }
+        }
+        if (changed || lost) Changed();
+    }
+
+    private const int OpenRetryDelayMs = 1000;
     private async Task Run(Source s)
     {
         try
         {
-            await using var peer = await PluginPeer.OpenAsync(s.Plugin, (f, ct) => Catalog(s, f, ct),
-                s.Stop.Token, subscriptions: events, enabled: s.Stop.Token);
-            lock (gate)
+            // A tools plugin that is still starting (e.g. mcp reading its catalog cache) may miss the
+            // 5s handshake once. One retry keeps a slow start from disabling the plugin for the session.
+            PluginPeer peer;
+            try { peer = await Open(s); }
+            catch (Exception ex) when (ex is not OperationCanceledException && !s.Stop.IsCancellationRequested)
             {
-                s.Stop.Token.ThrowIfCancellationRequested();
-                s.Peer = peer;
-                if (s.Revision != 0) Changed();
+                await Task.Delay(OpenRetryDelayMs, s.Stop.Token);
+                peer = await Open(s);
             }
-            await peer.Exited.WaitAsync(s.Stop.Token);
+            await using (peer.ConfigureAwait(false))
+            {
+                lock (gate)
+                {
+                    s.Stop.Token.ThrowIfCancellationRequested();
+                    s.Peer = peer;
+                    if (s.Revision != 0) Changed();
+                }
+                await peer.Exited.WaitAsync(s.Stop.Token);
+            }
         }
         catch (OperationCanceledException) { }
         catch (Exception) { /* A failed tool must not close the voice session. */ }
@@ -83,13 +143,21 @@ internal sealed class ToolScope(string session, CancellationToken lifetime, Plug
                     Changed();
                 }
             }
-            if (failed) note("工具插件不可用：" + s.Plugin.Id);
+            if (failed) { ToolsLog($"Run failed {s.Plugin.Id}"); note("工具插件不可用：" + s.Plugin.Id); }
         }
     }
 
+    private Task<PluginPeer> Open(Source s) =>
+        PluginPeer.OpenAsync(s.Plugin, (f, ct) => Catalog(s, f, ct),
+            s.Stop.Token, subscriptions: events, enabled: s.Stop.Token);
+
     public Task Drain()
     {
-        lock (gate) return Task.WhenAll(workers);
+        lock (gate)
+        {
+            if (registryChanged is not null) registry?.Changed -= registryChanged;
+            return Task.WhenAll(workers);
+        }
     }
 
     private static string Text(JsonObject o, string key) =>
@@ -138,9 +206,12 @@ internal sealed class ToolScope(string session, CancellationToken lifetime, Plug
         Schedule();
     }
 
+    // Called under gate. A change that lands while a sync is in flight must not be dropped:
+    // the running Sync picks it up (dirty) and re-sends the newest snapshot before exiting.
     private void Schedule()
     {
-        if (provider == null || syncing || lifetime.IsCancellationRequested) return;
+        if (provider == null || lifetime.IsCancellationRequested) return;
+        if (syncing) { dirty = true; return; }
         syncing = true;
         workers.Add(Task.Run(() => Sync(provider)));
     }
@@ -176,6 +247,7 @@ internal sealed class ToolScope(string session, CancellationToken lifetime, Plug
                 foreach (var s in sources.Values.Where(s => s.Peer != null))
                     foreach (var item in s.Items) snapshot.Add(item.Key, item.Value);
             }
+            ToolsLog($"session.tools sending rev={rev} items={snapshot.Count} plugins=[{string.Join(",", snapshot.Keys.Select(k => k.Split('.')[0]).Distinct())}]");
             Exception? error = null;
             try
             {
@@ -185,6 +257,7 @@ internal sealed class ToolScope(string session, CancellationToken lifetime, Plug
                     timeout: AckBudgetMs, token: lifetime);
                 if (ack["revision"]?.GetValue<long>() != rev) throw new InvalidDataException();
                 lock (gate) confirmed = snapshot;
+                ToolsLog($"session.tools acked rev={rev} items={snapshot.Count}");
             }
             catch (Exception ex) { error = ex; }
 
@@ -192,20 +265,33 @@ internal sealed class ToolScope(string session, CancellationToken lifetime, Plug
             lock (gate)
             {
                 if (lifetime.IsCancellationRequested) { syncing = false; return; }
-                if (revision != rev) failures = 0; // 确认前目录又变了：按最新快照立即重发，旧确认不回滚
+                if (revision != rev || dirty) { dirty = false; failures = 0; continue; } // 确认前目录又变了：按最新快照立即重发，旧确认不回滚
                 else if (error is null) { syncing = false; return; }
                 else if (error is RpcFault { Message: "unsupported_capability" }) { syncing = false; giveUp = true; }
                 else if (failures > 0 && error is RpcFault { Message: "conflict" }) { confirmed = snapshot; syncing = false; return; } // 重试时冲突：首次已被采纳，只是回执迟到
                 else if (++failures > MaxSyncRetries) { syncing = false; giveUp = true; }
                 else backoff = true;
             }
-            if (giveUp) { note(UnsyncedNote); return; }
+            if (giveUp) { note(UnsyncedNote); ToolsLog($"session.tools giving up rev={rev} error={error?.Message}"); return; }
             if (backoff)
             {
                 try { await Task.Delay(RetryDelayMs, lifetime); }
-                catch (OperationCanceledException) { lock (gate) syncing = false; return; }
+                catch (OperationCanceledException) { lock (gate) { dirty = false; syncing = false; } return; }
             }
         }
+    }
+
+    private void ToolsLog(string line)
+    {
+        try
+        {
+            var dir = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "data", "diagnostics"));
+            using var mutex = new Mutex(false, "Local\\SaynextorToolsLog");
+            try { if (!mutex.WaitOne(50)) return; } catch (AbandonedMutexException) { }
+            try { File.AppendAllText(Path.Combine(dir.FullName, "tools.log"), $"{DateTime.UtcNow:O} host {line}\n"); }
+            finally { mutex.ReleaseMutex(); }
+        }
+        catch (Exception) { }
     }
 
     public Task<JsonObject> Request(JsonObject frame, CancellationToken ct, bool started)
@@ -251,7 +337,7 @@ internal sealed class ToolScope(string session, CancellationToken lifetime, Plug
 
     private async Task<JsonObject> Invoke(Source source, string id, string local, JsonObject args, long until, CancellationToken ct)
     {
-        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(ct, source.Stop.Token);
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(ct, source.Resident ? default : source.Stop.Token);
         try
         {
             var body = new JsonObject { ["name"] = local, ["callId"] = id, ["arguments"] = args.DeepClone() };
@@ -264,7 +350,7 @@ internal sealed class ToolScope(string session, CancellationToken lifetime, Plug
         catch (TimeoutException) { throw new RpcFault("timeout"); }
         finally
         {
-            if (source.Stop.IsCancellationRequested) throw new RpcFault(lifetime.IsCancellationRequested ? "stale_session" : "tool_disabled");
+            if (!source.Resident && source.Stop.IsCancellationRequested) throw new RpcFault(lifetime.IsCancellationRequested ? "stale_session" : "tool_disabled");
         }
     }
 }

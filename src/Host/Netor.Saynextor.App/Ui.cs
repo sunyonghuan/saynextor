@@ -290,7 +290,13 @@ internal static class Ui
         field.FontSize = 13;
         field.CornerRadius = Compact;
         bool multiline = field is TextBox { AcceptsReturn: true };
-        if (multiline) field.MinHeight = 64;
+        // 多行输入（系统提示词等）固定为既定高度 64，内容超出后内部滚动，不再随文本撑高。
+        if (multiline)
+        {
+            field.Height = field.MinHeight = 64;
+            ScrollViewer.SetVerticalScrollBarVisibility(field, ScrollBarVisibility.Auto);
+            ScrollViewer.SetHorizontalScrollBarVisibility(field, ScrollBarVisibility.Disabled);
+        }
         else field.Height = field.MinHeight = 28;
         field.UseLayoutRounding = false;
         field.Padding = new Thickness(7, multiline ? 4 : 0);

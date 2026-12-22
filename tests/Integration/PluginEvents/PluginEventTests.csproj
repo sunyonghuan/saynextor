@@ -11,6 +11,8 @@
     <Compile Include="../../../src/Animations/Atom/AtomState.cs" Link="AtomState.cs" />
     <Compile Include="../../Unit/AtomStateTests.cs" Link="AtomStateTests.cs" />
     <Compile Include="../../../src/Host/Netor.Saynextor.App/AnimationRestartBudget.cs" Link="AnimationRestartBudget.cs" />
+    <Compile Include="../../../src/Host/Netor.Saynextor.App/TrayMotion.cs" Link="TrayMotion.cs" />
+    <Compile Include="../../Unit/TrayFramesTests.cs" Link="TrayFramesTests.cs" />
     <Compile Include="../../Unit/AnimationRestartBudgetTests.cs" Link="AnimationRestartBudgetTests.cs" />
     <Compile Include="../../../src/Providers/Moss/PlaybackMeter.cs" Link="PlaybackMeter.cs" />
     <Compile Include="../../Unit/UsageRecorderTests.cs" Link="UsageRecorderTests.cs" />

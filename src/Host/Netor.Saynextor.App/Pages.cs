@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Animation;
+using Netor.Saynextor.Core;
 using Netor.Saynextor.PluginRuntime;
 using static Netor.Saynextor.App.Ui;
 
@@ -322,6 +323,11 @@ internal sealed partial class MainWindow
             {
                 if (enabled) Prefs.EnabledTools.Add(p.Id);
                 else Prefs.EnabledTools.Remove(p.Id);
+                if (ToolRegistry.IsResident(p.Id))
+                {
+                    // The resident outlives sessions: start/stop it here, every scope borrows it.
+                    if (enabled) _tools.Start(p); else _tools.Stop(p.Id);
+                }
                 _voice.EnableTool(p, enabled);
                 if (p.Id == "mcp") { RefreshMcpNavigation(); if (_page == PageMcp && !McpAvailable) Navigate(PageTools); }
             }))

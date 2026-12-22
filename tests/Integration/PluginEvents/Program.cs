@@ -9,17 +9,58 @@ using static PluginEventBridgeTests;
 
 internal static partial class Program
 {
+    // End-to-end: real VoiceSession + ToolRegistry + real mcp plugin + real aliyun provider against a
+    // mock upstream. Proves how many tools the Host actually delivered in session.update.
+    private static async Task ToolsEndToEnd(string hostDir, string upstreamLog)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging(); services.AddEventHub();
+        await using var container = services.BuildServiceProvider();
+        var notes = new List<string>();
+        var voice = new VoiceSession(container.GetRequiredService<IPublisher>()) {
+            Registry = new ToolRegistry(m => { lock (notes) notes.Add(m); Console.WriteLine("  note: " + m); }) };
+        string plugins = Path.Combine(hostDir, "plugins");
+        var mcp = new PluginCatalog(plugins).For("tools").Single(p => p.Id == "mcp");
+        var aliyun = new PluginCatalog(plugins).For("provider").Single(p => p.Id == "aliyun");
+        Console.WriteLine($"mcp entry: {mcp.EntryPath}");
+        voice.Registry.Start(mcp);
+        int waited = 0;
+        while (waited < 10000 && !voice.Registry.IsReady("mcp")) { await Task.Delay(200); waited += 200; }
+        Console.WriteLine($"registry ready={voice.Registry.IsReady("mcp")} mcp tools={voice.Registry.Count("mcp")} (waited {waited}ms)");
+        var settings = JsonNode.Parse(File.ReadAllText(Path.Combine(hostDir, "settings", "settings.json")))!["voice"]!["aliyun"]!.AsObject();
+        var fields = settings["fields"]?.AsObject() ?? new JsonObject();
+        var config = new JsonObject { ["apiKey"] = settings["apiKey"]!.DeepClone(), ["voiceId"] = settings["voiceId"]!.DeepClone(),
+            ["model"] = settings["model"]!.DeepClone(), ["workspaceId"] = fields["workspaceId"]?.DeepClone() ?? "",
+            ["region"] = fields["region"]?.DeepClone() ?? "cn-beijing", ["welcomeText"] = "", ["instructions"] = "" };
+        var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(40));
+        try { await voice.StartAsync(aliyun, config, [mcp]).WaitAsync(deadline.Token); }
+        catch (Exception ex) { Console.WriteLine("StartAsync: " + ex.Message); }
+        Console.WriteLine($"voice state={voice.Current.State} conn={voice.Current.Connection} tools={voice.Current.ToolCalls} note=[{voice.Current.Note}]");
+        await Task.Delay(1500);
+        await voice.StopAsync();
+        voice.Registry.Dispose();
+        var log = File.Exists(upstreamLog) ? await File.ReadAllTextAsync(upstreamLog) : "";
+        foreach (var line in log.Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(l => l.Contains("tools")))
+            Console.WriteLine("UPSTREAM " + line);
+        var m = System.Text.RegularExpressions.Regex.Match(log, @"session.update tools count=(\d+)");
+        bool ok = m.Success && int.Parse(m.Groups[1].Value) >= 12;
+        Console.WriteLine(ok ? $"E2E PASS: upstream received {m.Groups[1].Value} tools" : "E2E FAIL: upstream did not receive the full tool list");
+        Environment.ExitCode = ok ? 0 : 1;
+    }
+
     private const string Mode = "SAYNEXTOR_TEST_EVENT_ROLE";
     private static readonly string App = Environment.ProcessPath!;
     private static Plugin Fixture(string role) => new(role, role, "1", App);
 
-    public static async Task Main()
+    public static async Task Main(string[] args)
     {
+        if (args is ["--tools-e2e", var hostDir, var upstreamLog]) { await ToolsEndToEnd(hostDir, upstreamLog); return; }
         if (Environment.GetEnvironmentVariable(Mode) is string role) { Child(role); return; }
         Check(Path.GetFileNameWithoutExtension(App) == "PluginEventTests");
         Run();
         AtomStateTests.Run();
         AnimationRestartBudgetTests.Run();
+        TrayFramesTests.Run();
         UsageRecorderTests.Run();
         var services = new ServiceCollection();
         services.AddLogging();
