@@ -80,13 +80,14 @@ internal sealed partial class MainWindow
                 string label = moss ? "MOSS" : p.Id;
                 string[] palette = ["#BDA4FF", "#77C3FF", "#6DE7C8", "#FFB98F", "#99AEFF", "#9FBCD7", "#F6A5DF", "#6ADCEC", "#FACF8B"];
                 var tone = Color.Parse(palette[moss ? 0 : i % palette.Length]);
-                var button = WalletCard(label, moss, i == selected, length == 1, low, tone, w, cardWidth, deck.Height, Session(p));
+                var button = WalletCard(label, moss, i == selected, length == 1, low, tone, w, cardWidth, deck.Height, Session(p),
+                    p, () => Render(false), page.Token, pendingConnect, value => pendingConnect = value);
                 button.Click += (_, _) => Select(index);
                 Grid.SetColumn(button, i - first);
                 deck.Children.Add(button);
                 if (i != selected) continue;
-                details.Child = WalletDetails(label, moss, low, tiny, tone, w, width, p, Session(p),
-                    () => Render(false), page.Token, pendingConnect, value => pendingConnect = value);
+                details.Child = WalletDetails(label, moss, low, tiny, tone, w, width, Session(p),
+                    () => Render(false), page.Token);
                 if (focus) button.Focus(NavigationMethod.Directional);
             }
         }
@@ -189,7 +190,9 @@ internal sealed partial class MainWindow
     }
 
     private Button WalletCard(string label, bool moss, bool selected, bool hero, bool low, Color tone,
-        double w, double width, double height, WalletSession? session)
+        double w, double width, double height, WalletSession? session,
+        Plugin plugin, Action repaint, CancellationToken token,
+        string? pendingConnect, Action<string?> setPending)
     {
         var accent = new SolidColorBrush(tone);
         var logo = moss ? "M2 15V9m4 10V5l6 9 6-9v14M10 18l2 3 2-3M22 9v6" : "M12 2L22 8V16L12 22L2 16V8ZM2 8L12 14L22 8M12 14V22";
@@ -240,26 +243,39 @@ internal sealed partial class MainWindow
         amount.LineHeight = font * 1.2;
         var value = Stack(WalletText("可用余额", 12, Hex("#DEE4F3")), amount);
         value.Spacing = 2;
+        // 底栏两端对齐：左 = 接入态（未接入/已接入，未接入时附连接图标）；
+        // 右 = 查询态（无查询能力/待刷新/已就绪…）。
         var flag = WalletFlag(session);
         var status = WalletText(WalletStatus(session), 12, Hex("#CAD3E8"));
+        status.HorizontalAlignment = HorizontalAlignment.Right;
+        var connect = WalletConnect(session, plugin, repaint, token, pendingConnect, setPending, accent);
+        var leftTail = Across(flag, connect);
+        leftTail.Spacing = 6;
+        leftTail.HorizontalAlignment = HorizontalAlignment.Left;
+        var rightTail = Across(status);
+        rightTail.HorizontalAlignment = HorizontalAlignment.Right;
         Control content;
         if (hero)
         {
-            var tail = Stack(flag, status);
-            tail.HorizontalAlignment = HorizontalAlignment.Right;
+            var tail = Columns("*,Auto", leftTail, rightTail);
             tail.VerticalAlignment = VerticalAlignment.Bottom;
-            flag.HorizontalAlignment = HorizontalAlignment.Right;
             var left = Stack(caption, value);
             left.Spacing = low ? 5 : 22;
-            content = Columns(w <= 690 ? "1.3*,*" : "*,*", left, tail);
+            var body = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
+            left.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetRow(left, 0);
+            Grid.SetRow(tail, 1);
+            body.Children.Add(left);
+            body.Children.Add(tail);
+            content = body;
             content.VerticalAlignment = VerticalAlignment.Center;
-            content.Margin = new Thickness(low ? 22 : width*.06, 0);
+            content.Margin = new Thickness(low ? 22 : width*.06, low ? 8 : 14);
         }
         else
         {
             var rows = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
             value.VerticalAlignment = VerticalAlignment.Center;
-            var tail = new Border { Child = Columns("*,Auto", flag, status), BorderBrush = Rule,
+            var tail = new Border { Child = Columns("*,Auto", leftTail, rightTail), BorderBrush = Rule,
                 BorderThickness = new Thickness(0,1,0,0), Padding = new Thickness(0,low ? 4 : 10,0,0) };
             Grid.SetRow(value, 1);
             Grid.SetRow(tail, 2);
@@ -328,7 +344,8 @@ internal sealed partial class MainWindow
         return button;
     }
 
-    // 状态口径：未接入 / 待连接 / 待刷新 / 已就绪 / 需重新连接 / 刷新失败。
+    // 卡片右侧查询态：无查询能力 / 待连接账户 / 待刷新 / 已就绪 / 需重新连接 / 刷新失败。
+    // 左侧接入态由 WalletFlag 表达（未接入 / 已接入）。
     private static string WalletStatus(WalletSession? session)
     {
         if (session is not { Supported: true }) return "无查询能力";
@@ -338,17 +355,54 @@ internal sealed partial class MainWindow
         return session.Stale ? "上次结果，刷新失败" : "已就绪";
     }
 
+    // 卡片上的连接入口：纯图标。仅在“支持余额但未授权”时出现；已接入不显示账户操作。
+    // 点击先转为确认/取消两个图标（内联二次确认），确认后才拉起官方登录页。
+    private Control WalletConnect(WalletSession? session, Plugin plugin, Action repaint,
+        CancellationToken token, string? pendingConnect, Action<string?> setPending, SolidColorBrush accent)
+    {
+        if (session is not { Supported: true, OAuth: true } || session.Authorized == true)
+            return new Border();
+        bool busy = session.Busy;
+        const string link = "M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1";
+        if (pendingConnect != plugin.Id)
+        {
+            var button = UsageButton(new Button { IsEnabled = !busy }, Glyph(link, 16, accent),
+                "连接账户：打开 MOSS 官方登录页，仅读取积分余额与用量");
+            button.Width = button.Height = 24;
+            button.Click += (_, _) => { setPending(plugin.Id); repaint(); };
+            return button;
+        }
+        // 确认态：勾 = 打开官方登录页；叉 = 取消。用途说明放 Tooltip，不占卡片版面。
+        var yes = IconAction(IconCheck, "确认连接：将打开 MOSS 官方登录页，仅读取积分余额与用量，不发送语音 Key、不计费",
+            () => _ = Connect());
+        yes.Background = Selected;
+        yes.Width = yes.Height = 24;
+        var no = IconAction(IconClose, "取消连接", () => { setPending(null); repaint(); });
+        no.Width = no.Height = 24;
+        var pair = Across(yes, no);
+        pair.Spacing = 4;
+        return pair;
+
+        async Task Connect()
+        {
+            setPending(null);
+            try { await session.Authorize(token); }
+            catch (RpcFault fault)
+            {
+                Toast(fault.Message == "busy" ? "操作正在进行，请稍候" : "授权未完成，请重试", ToastKind.Error);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception) { Toast("授权未完成，请重试", ToastKind.Error); }
+            if (!token.IsCancellationRequested) repaint();
+        }
+    }
+
+    // 卡片徽标只表达两态：已接入（授权有效）/ 未接入。细分状态由旁边的状态文字承担。
     private static StackPanel WalletFlag(WalletSession? session)
     {
-        bool ready = session is { Supported: true, Snapshot: not null, Stale: false };
-        bool pending = session is { Supported: true } && !ready;
-        var tone = Hex(ready ? "#8FE3B0" : pending ? "#9FC7FF" : "#FFCA9E");
-        string text = ready ? "已接入" : pending ? "待刷新" : "未接入";
-        if (session is { Supported: true } && session.Authorized == false && session.Error != null)
-        {
-            tone = Hex("#FFCA9E");
-            text = "需重连";
-        }
+        bool linked = session is { Supported: true } && session.Authorized == true;
+        var tone = Hex(linked ? "#8FE3B0" : "#FFCA9E");
+        string text = linked ? "已接入" : "未接入";
         var flag = Across(new Border { Width = 5, Height = 5, CornerRadius = new(3), Background = tone,
             BoxShadow = new BoxShadows(new BoxShadow { Color = tone.Color, Blur = 7 }) }, WalletText(text,12,tone));
         flag.Spacing = 6;
@@ -356,8 +410,7 @@ internal sealed partial class MainWindow
     }
 
     private Control WalletDetails(string name, bool moss, bool low, bool tiny, Color tone, double w, double width,
-        Plugin plugin, WalletSession? session, Action repaint, CancellationToken token,
-        string? pendingConnect, Action<string?> setPending)
+        WalletSession? session, Action repaint, CancellationToken token)
     {
         bool supported = session is { Supported: true };
         bool oauth = session is { OAuth: true };
@@ -389,61 +442,6 @@ internal sealed partial class MainWindow
         top.ColumnSpacing = w <= 800 ? 5 : 8;
         var source = WalletText(moss ? "MOSS MCP 授权账户积分，未核验与语音 Key 同账户" : "暂无账户信息，选择卡片不会切换语音供应商。", 12, Hex("#D6DBEF"));
         source.Margin = new Thickness(0, low ? 2 : 6, 0, tiny ? 2 : low ? 4 : 14);
-        // 仅 OAuth：未授权显示连接入口与用途说明；已授权显示断开。更换账户先断开。
-        Control accountRow = new Border();
-        if (supported && oauth)
-        {
-            if (!authorized)
-            {
-                if (pendingConnect == plugin.Id)
-                {
-                    // 先说明用途，用户确认才授权；拒绝或取消不查询。
-                    var yes = IconAction(IconCheck, "确认连接：打开 MOSS 官方登录页", () => _ = Connect());
-                    async Task Connect()
-                    {
-                        setPending(null);
-                        if (session == null) return;
-                        try { await session.Authorize(token); }
-                        catch (RpcFault fault) { Toast(fault.Message == "busy" ? "操作正在进行，请稍候" : "授权未完成，请重试", ToastKind.Error); }
-                        catch (OperationCanceledException) { }
-                        catch (Exception) { Toast("授权未完成，请重试", ToastKind.Error); }
-                        if (!token.IsCancellationRequested) repaint();
-                    }
-                    yes.Background = Selected;
-                    var no = IconAction(IconClose, "取消连接", () => { setPending(null); repaint(); });
-                    var buttons = Across(yes, no);
-                    buttons.Spacing = 6;
-                    accountRow = new Border { MinHeight = 40, Padding = new Thickness(6, 4),
-                        Child = Columns("*,Auto",
-                            WalletText("将打开 MOSS 官方登录页，仅用于读取积分余额与用量；不发送语音 Key，不计费。", 12, Ink), buttons) };
-                }
-                else
-                {
-                    const string linkIcon = "M12 2a5 5 0 0 1 5 5v3h2v10H5V10h2V7a5 5 0 0 1 5-5Z";
-                    var connect = UsageButton(new Button { IsEnabled = !busy },
-                        Across(Glyph(linkIcon, 14, Ink), WalletText("连接账户", 12, Ink)),
-                        "连接 MOSS 账户：将打开官方登录页，仅用于读取积分余额与用量");
-                    connect.Click += (_, _) => { setPending(plugin.Id); repaint(); };
-                    accountRow = Across(connect, Copy("授权后可手动刷新，不会自动查询", 12, Muted));
-                }
-            }
-            else
-            {
-                const string unlinkIcon = "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9";
-                var disconnect = UsageButton(new Button { IsEnabled = !busy },
-                    Across(Glyph(unlinkIcon, 14, Ink), WalletText("断开", 12, Ink)),
-                    "断开本地授权：清除本插件保存的授权，不影响官方账户");
-                disconnect.Click += async (_, _) =>
-                {
-                    if (session == null || busy) return;
-                    try { await session.Disconnect(token); }
-                    catch (OperationCanceledException) { }
-                    catch (Exception) { }
-                    if (!token.IsCancellationRequested) repaint();
-                };
-                accountRow = Across(disconnect, Copy("更换账户请先断开；远端撤权请在 MOSS 官方账户侧办理", 12, Muted));
-            }
-        }
         var snapshot = session?.Snapshot;
         string Field(string key) => snapshot?[key]?.GetValue<string>() ?? "—";
         var fields = new[] { ("冻结", "frozen"), ("今日用量", "usedToday"), ("本月用量", "usedMonth") }.Select((pair, i) =>
@@ -467,7 +465,7 @@ internal sealed partial class MainWindow
         var footer = Columns("20,*,Auto", Glyph("M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18M12 7v5l4 2", 14, meta),
             WalletText(footerText, 12, meta), note);
         footer.Margin = new Thickness(0, tiny ? 2 : low ? 4 : 12, 0, 0);
-        var info = Stack(top, source, accountRow, new Border { BorderThickness = new Thickness(0,1,0,0), BorderBrush = Rule,
+        var info = Stack(top, source, new Border { BorderThickness = new Thickness(0,1,0,0), BorderBrush = Rule,
             Padding = new Thickness(0,tiny ? 3 : low ? 5 : 10,0,0), Child = Columns("*,*,*", fields) }, footer);
         info.Spacing = 0;
         info.Margin = new Thickness(low ? 9 : w <= 800 ? 10 : 16, tiny ? 4 : low ? 6 : 14);

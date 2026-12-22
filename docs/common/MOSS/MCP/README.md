@@ -128,3 +128,17 @@ query-after-disconnect → auth_failed「账户授权已失效，请重新连接
 
 官方一旦提供 `outputSchema` / `structuredContent`，应移除文本例外分支。
 每次真实联调须核对英文标签仍匹配；上游改文案即失效，届时按临时故障处理，不放宽规则。
+
+## 凭据持久化（2026-12-22，用户明确授权不加密）
+
+存储位置：`<插件目录>/data/balance-oauth.json`，明文 JSON，仅
+`issuer` / `accessToken` / `clientId` 三个字段。不保存 refresh_token。
+
+- 构造 `Balance` 时载入；只认 `issuer == https://platform.moss.cn/api/v1` 的凭据。
+- 授权成功后落盘；**正常退出保留**（`Dispose` 只清内存，不删盘）。
+- **断开或授权失效即删除**盘上副本（`Clear` = 清内存 + 删文件）。
+- 文件损坏或不可读视为未授权，不影响语音链路。
+- 绝不写入宿主 settings、日志、诊断或遥测。
+
+风险提示：明文令牌等同于账号凭据，拿到该文件即可调用该账户的计费工具。
+便携包携带该目录时需注意分发范围。

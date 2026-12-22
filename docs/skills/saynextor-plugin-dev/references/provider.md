@@ -104,3 +104,9 @@ MOSS `get_usage` 无 `outputSchema`，只返回英文散文。契约已开一个
 `Available credits:` / `(<num> frozen)` / `Used today:` / `used this month:`。
 全匹配才接受：必填缺失、数值非法、标签重复、匹配块不唯一均整次失败。
 **其他 Provider 一律不得援引此例外。** 实现见 `BalanceSnapshot.FromMossText`。
+
+### 凭据存储由 Provider 自决
+
+契约不规定 OAuth 凭据的存储介质，宿主也不读取。MOSS 选择明文持久化到
+`<插件目录>/data/balance-oauth.json`（issuer/accessToken/clientId），重启免重复授权；
+正常退出保留，断开或失效即删除。不保存 refresh_token，不写入宿主 settings 与日志。

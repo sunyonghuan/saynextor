@@ -29,21 +29,71 @@ internal sealed class Balance : IDisposable
     private long generation;
     private CancellationTokenSource? inflight;
 
+    // 凭据持久化由 Provider 自行决定（用户 2026-12-22 明确授权，不加密）。
+    // 存插件自己的 data 目录，随便携包携带；绝不写入宿主 settings、日志或诊断。
+    private static string StorePath => Path.Combine(AppContext.BaseDirectory, "data", "balance-oauth.json");
+
+    private void LoadStored()
+    {
+        try
+        {
+            if (!File.Exists(StorePath)) return;
+            var stored = Parse(File.ReadAllBytes(StorePath));
+            // 只认本 issuer 的凭据，避免误用其他来源的令牌。
+            if (stored.Str("issuer") != Issuer) return;
+            if (stored.Str("accessToken") is { Length: > 0 } access) Volatile.Write(ref accessToken, access);
+            if (stored.Str("clientId") is { Length: > 0 } id) clientId = id;
+        }
+        catch { /* 损坏或不可读即视为未授权，不影响语音链路 */ }
+    }
+
+    private void Persist()
+    {
+        try
+        {
+            var access = Volatile.Read(ref accessToken);
+            if (string.IsNullOrWhiteSpace(access)) { Remove(); return; }
+            Directory.CreateDirectory(Path.GetDirectoryName(StorePath)!);
+            var payload = new JsonObject
+            {
+                ["issuer"] = Issuer, ["accessToken"] = access, ["clientId"] = clientId ?? ""
+            };
+            File.WriteAllBytes(StorePath, Encoding.UTF8.GetBytes(payload.ToJsonString()));
+        }
+        catch { /* 落盘失败不影响本次会话，下次仍需重新授权 */ }
+    }
+
+    private static void Remove()
+    {
+        try { if (File.Exists(StorePath)) File.Delete(StorePath); } catch { }
+    }
+
     // 授权代次：断开或失效即自增，在途结果按代次丢弃。
+    public Balance() => LoadStored();
+
     public long Generation => Interlocked.Read(ref generation);
     public bool Authorized => Volatile.Read(ref accessToken) is { Length: > 0 };
 
     public void Dispose()
     {
-        Clear();
+        // 正常退出不删持久凭据（持久化就是为了免重复授权）；只清内存与在途。
+        Forget();
         gate.Dispose();
     }
 
-    private void Clear()
+    // 清内存并作废代次，保留盘上凭据。
+    private void Forget()
     {
         Interlocked.Increment(ref generation);
         Interlocked.Exchange(ref accessToken, null);
         inflight?.Cancel();
+    }
+
+    // 断开或授权失效：内存与持久副本一并清除。
+    private void Clear()
+    {
+        Forget();
+        Remove();
     }
 
     private static string Base64Url(byte[] bytes) =>
@@ -172,6 +222,7 @@ internal sealed class Balance : IDisposable
                 if (start != Generation) throw new Fault("cancelled", null, "authorize");
                 // 不保存 refresh_token：契约禁止自动刷新，失效即要求用户重新连接。
                 Volatile.Write(ref accessToken, access);
+                Persist();
                 return true;
             }
             finally

@@ -83,7 +83,10 @@ Key 模式不发另三条，误调返回 `unsupported_capability`，不模拟登
 
 沿用[错误信封](错误码与异常处理.md)：`unsupported_method` / `unsupported_capability` 降级；`invalid_argument` 表示 payload、字段或地址不合规，`details.field` 仅指示已知字段名；`auth_failed` 表示授权缺失、失效或被拒，清除无效 OAuth 授权但不删除宿主保存的 Key；`cancelled` 用户取消；`busy` 并发或限流；`timeout` / `network_error` 暂时不可用；`plugin_exited` 实例失效；不可解析或语义不明用 `internal_error`。业务失败不破坏语音连接。仅临时故障标记 retryable，仍需手动操作。message 使用本地固定文案，details 仅允许固定阶段名或上述字段名。
 
-首版 OAuth 授权凭据仅在 Provider 实例内存中持有，断开、失效、退出即清除；不沿用语音 Key 明文设置规则。授权码、令牌、回调参数和敏感链接不得进入宿主 RPC、命令行、设置、日志、诊断或遥测；浏览器仅承载官方授权流程，不传访问或刷新令牌。Key 和自定义地址仅在本扩展约定的 query 请求中传递，禁止回显或写入日志、诊断、事件、遥测、命令行及新增存储。原始上游内容不得外发或落盘；快照仅经定向结果进入宿主页面内存，不记录、不播报。
+OAuth 授权凭据的存储方式**由 Provider 自行决定**（2026-12-22 修订，用户明确授权）：宿主不规定介质，也不读取该存储。
+MOSS 现采用**明文持久化**到插件自有目录 `<插件目录>/data/balance-oauth.json`（仅 issuer/accessToken/clientId），
+以便重启后免重复授权；正常退出保留，**断开或授权失效即删除盘上副本**。
+不保存 refresh_token。凭据仍不得进入宿主 RPC、命令行、宿主 settings、日志、诊断或遥测。授权码、令牌、回调参数和敏感链接不得进入宿主 RPC、命令行、设置、日志、诊断或遥测；浏览器仅承载官方授权流程，不传访问或刷新令牌。Key 和自定义地址仅在本扩展约定的 query 请求中传递，禁止回显或写入日志、诊断、事件、遥测、命令行及新增存储。原始上游内容不得外发或落盘；快照仅经定向结果进入宿主页面内存，不记录、不播报。
 
 ## 实施门槛
 
