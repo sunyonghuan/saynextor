@@ -62,7 +62,7 @@ internal static class Protocol
                 {"type":"object","additionalProperties":false,"properties":{
                   "llmProtocol":{"type":"string","title":"LLM 协议","enum":["deepseek","openai"],"default":"deepseek"},
                   "llmBaseUrl":{"type":"string","title":"服务地址（留空用协议默认）","default":""},
-                  "llmApiKey":{"type":"string","title":"API 密钥","format":"secret","default":""},
+                  "apiKey":{"type":"string","title":"LLM API 密钥","format":"secret","default":""},
                   "llmModel":{"type":"string","title":"模型","default":"deepseek-chat"},
                   "sttModel":{"type":"string","title":"STT 模型目录名","default":"sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05"},
                   "ttsRate":{"type":"string","title":"晓晓语速（-100..100，0 为正常）","default":"0"},
@@ -75,7 +75,7 @@ internal static class Protocol
     }
 
     private static readonly string[] Keys =
-        ["llmProtocol", "llmBaseUrl", "llmApiKey", "llmModel", "sttModel", "ttsRate", "welcomeText", "instructions"];
+        ["llmProtocol", "llmBaseUrl", "apiKey", "llmModel", "sttModel", "ttsRate", "welcomeText", "instructions"];
 
     public static JsonObject Config(JsonObject payload)
     {
@@ -84,9 +84,9 @@ internal static class Protocol
         string protocol = c.ContainsKey("llmProtocol") ? c.Str("llmProtocol") ?? "" : "deepseek";
         if (protocol is not ("deepseek" or "openai")) throw new Fault("invalid_argument", "llmProtocol");
         if (c.ContainsKey("llmBaseUrl") && !ValidUrl(c.Str("llmBaseUrl"))) throw new Fault("invalid_argument", "llmBaseUrl");
-        if (c.ContainsKey("llmApiKey") && (c.Str("llmApiKey") is not string key || key.Any(ch => ch < 33 || ch > 126)))
-            throw new Fault("invalid_argument", "llmApiKey");
-        if (protocol == "deepseek" && string.IsNullOrEmpty(c.Str("llmApiKey"))) throw new Fault("invalid_argument", "llmApiKey");
+        if (c.ContainsKey("apiKey") && (c.Str("apiKey") is not string key || key.Any(ch => ch < 33 || ch > 126)))
+            throw new Fault("invalid_argument", "apiKey");
+        if (protocol == "deepseek" && string.IsNullOrEmpty(c.Str("apiKey"))) throw new Fault("invalid_argument", "apiKey");
         if (c.ContainsKey("llmModel") && (c.Str("llmModel") is not { Length: > 0 and <= 256 } model ||
             model.Any(char.IsControl) || model.Any(char.IsWhiteSpace))) throw new Fault("invalid_argument", "llmModel");
         if (c.ContainsKey("sttModel") && (c.Str("sttModel") is not { Length: > 0 and <= 256 } stt ||
