@@ -83,7 +83,6 @@ internal sealed partial class MainWindow
         trayHangup = trayInterrupt = null;
         if (Application.Current is { } app) TrayIcon.GetIcons(app)?.Remove(icon);
         icon.Dispose();
-        foreach (var frame in trayFrames.Values) frame.Dispose();
         trayFrames.Clear();
     }
 
