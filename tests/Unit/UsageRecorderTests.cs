@@ -94,6 +94,58 @@ internal static class UsageRecorderTests
             }
             finally { try { Directory.Delete(root2, true); } catch { } }
 
+            // 7. 计费分钟：每会话单独向上取整（方案 A），不是总秒数除 60。
+            Check(UsageRow.Bill(0) == 0, "bill: 0 seconds is 0 (never connected)");
+            Check(UsageRow.Bill(0.4) == 1, "bill: sub-second connected counts as 1");
+            Check(UsageRow.Bill(50) == 1, "bill: 50s -> 1min");
+            Check(UsageRow.Bill(60) == 1, "bill: exactly 60s -> 1min");
+            Check(UsageRow.Bill(60.1) == 2, "bill: just over 60s -> 2min");
+            Check(UsageRow.Bill(90) == 2, "bill: 90s -> 2min");
+            Check(UsageRow.Bill(210) == 4, "bill: 210s -> 4min");
+
+            // 旧行无 BilledMinutes 字段时按同公式回算，历史数据免迁移。
+            var legacy = new UsageRow("s", "moss", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow,
+                90, 0, "idle", null);
+            Check(legacy.Billing == 2, "legacy row without field derives billed minutes");
+            var stored = new UsageRow("s", "moss", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow,
+                90, 0, "idle", null, 2);
+            Check(stored.Billing == 2, "stored billed minutes used as-is");
+
+            // 三次 90 秒会话：A 语义得 6 分钟；若按总量取整只会得 5 分钟。
+            var root3 = Path.Combine(Path.GetTempPath(), "saynextor-bill-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root3);
+            try
+            {
+                string dir3 = Path.Combine(root3, "data", "usage");
+                Directory.CreateDirectory(dir3);
+                var now = DateTimeOffset.UtcNow;
+                var rows3 = new List<string>();
+                for (int i = 0; i < 3; i++)
+                    rows3.Add(System.Text.Json.JsonSerializer.Serialize(
+                        new UsageRow($"s{i}", "moss", now.AddMinutes(-10 + i), now.AddMinutes(-9 + i),
+                            90, 0, "idle", null, UsageRow.Bill(90)),
+                        UsageJsonContext.Default.UsageRow));
+                File.WriteAllLines(Path.Combine(dir3, now.ToLocalTime().ToString("yyyy-MM") + ".jsonl"), rows3);
+                var q3 = new UsageRecorder(root3);
+                var sum3 = q3.Query(now.AddDays(-1), now.AddDays(1));
+                Check(sum3.Sessions == 3 && sum3.Minutes == 6,
+                    "per-session ceiling: 3 x 90s = 6 billed minutes (not 5)");
+                Check(sum3.ByProvider[0].Minutes == 6, "provider breakdown uses billed minutes");
+                Check(sum3.Buckets.All(b => b.Minutes == 6) || sum3.Buckets.Sum(b => b.Minutes) == 6,
+                    "chart buckets use billed minutes");
+                Check(sum3.Samples[^1].Minutes == 6, "replay cumulative uses billed minutes");
+
+                // 混合：50s + 90s + 0s → 1 + 2 + 0 = 3
+                File.WriteAllLines(Path.Combine(dir3, now.ToLocalTime().ToString("yyyy-MM") + ".jsonl"),
+                    new[] { 50.0, 90.0, 0.0 }.Select((sec, i) => System.Text.Json.JsonSerializer.Serialize(
+                        new UsageRow($"m{i}", "moss", now.AddMinutes(-10 + i), now.AddMinutes(-9 + i),
+                            sec, 0, "idle", null, UsageRow.Bill(sec)),
+                        UsageJsonContext.Default.UsageRow)));
+                var mixed = new UsageRecorder(root3).Query(now.AddDays(-1), now.AddDays(1));
+                Check(mixed.Minutes == 3, "mixed 50s+90s+0s = 3 billed minutes");
+            }
+            finally { try { Directory.Delete(root3, true); } catch { } }
+
             if (n > 0) throw new Exception($"{n} usage recorder checks failed");
             Console.WriteLine("UsageRecorder tests passed");
         }

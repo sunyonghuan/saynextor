@@ -9,7 +9,17 @@ namespace Netor.Saynextor.Core;
 // one file per month. Never throws into the voice path; all I/O is isolated.
 public sealed record UsageRow(
     string SessionId, string? ProviderId, DateTimeOffset StartedAt, DateTimeOffset EndedAt,
-    double ConnectedSeconds, int ToolCalls, string EndState, string? Note);
+    double ConnectedSeconds, int ToolCalls, string EndState, string? Note,
+    int BilledMinutes = 0)
+{
+    /// <summary>计费分钟：每次会话单独向上取整，不足一分钟按一分钟。
+    /// 未连接（0 秒）计 0。旧行无此字段时按同公式回算，无需迁移。</summary>
+    public int Billing => BilledMinutes > 0 ? BilledMinutes : Bill(ConnectedSeconds);
+
+    /// <summary>连接成功即计时；0 秒不计费，其余不足一分钟进位。</summary>
+    public static int Bill(double seconds) =>
+        seconds <= 0 ? 0 : (int)Math.Ceiling(seconds / 60.0);
+}
 
 public sealed record ProviderUsage(string ProviderId, int Sessions, double Minutes, int ToolCalls);
 
@@ -117,8 +127,9 @@ public sealed class UsageRecorder(string root) : IDisposable
         {
             Directory.CreateDirectory(dir);
             string file = Path.Combine(dir, startedAt.ToLocalTime().ToString("yyyy-MM") + ".jsonl");
+            double seconds = connectedMs / 1000.0;
             var row = new UsageRow(session ?? "", provider, startedAt, DateTimeOffset.UtcNow,
-                connectedMs / 1000.0, toolCalls, endState, note ?? viewNote);
+                seconds, toolCalls, endState, note ?? viewNote, UsageRow.Bill(seconds));
             var line = JsonSerializer.Serialize(row, UsageJsonContext.Default.UsageRow) + "\n";
             File.AppendAllText(file, line, new UTF8Encoding(false));
         }
@@ -127,15 +138,16 @@ public sealed class UsageRecorder(string root) : IDisposable
 
     public UsageSummary Query(DateTimeOffset from, DateTimeOffset to, string? provider = null)
     {
-        int sessions = 0, tools = 0; double seconds = 0;
+        // 计费口径：每会话向上取整后再累加，不是总秒数除 60。
+        int sessions = 0, tools = 0, minutes = 0;
         var perDay = new Dictionary<string, int>();
         var perHour = new Dictionary<int, double>();
-        var byProvider = new Dictionary<string, (int Sessions, double Seconds, int Tools)>();
-        var buckets = new SortedDictionary<string, (int Sessions, double Seconds, int Tools)>(StringComparer.Ordinal);
+        var byProvider = new Dictionary<string, (int Sessions, int Minutes, int Tools)>();
+        var buckets = new SortedDictionary<string, (int Sessions, int Minutes, int Tools)>(StringComparer.Ordinal);
         bool singleDay = from.ToLocalTime().Date == to.ToLocalTime().AddTicks(-1).Date;
         try
         {
-            if (!Directory.Exists(dir)) return new(sessions, seconds / 60.0, tools, perDay, perHour, [], [], []);
+            if (!Directory.Exists(dir)) return new(sessions, minutes, tools, perDay, perHour, [], [], []);
             // Files are named YYYY-MM; skip whole months outside the window before opening them.
             foreach (var file in Directory.EnumerateFiles(dir, "*.jsonl").Order())
             {
@@ -150,37 +162,38 @@ public sealed class UsageRecorder(string root) : IDisposable
                     if (row.StartedAt < from || row.StartedAt >= to) continue;
                     string pid = row.ProviderId ?? "";
                     if (provider != null && pid != provider) continue;
-                    sessions++; seconds += row.ConnectedSeconds; tools += row.ToolCalls;
+                    int billed = row.Billing;
+                    sessions++; minutes += billed; tools += row.ToolCalls;
                     DateTimeOffset local = row.StartedAt.ToLocalTime();
                     string day = local.ToString("MM-dd");
                     perDay[day] = perDay.GetValueOrDefault(day) + 1;
-                    if (singleDay) perHour[local.Hour] = perHour.GetValueOrDefault(local.Hour) + row.ConnectedSeconds / 60.0;
+                    if (singleDay) perHour[local.Hour] = perHour.GetValueOrDefault(local.Hour) + billed;
                     string key = singleDay ? local.Hour.ToString("00") : local.ToString("yyyy-MM-dd");
                     var b = buckets.GetValueOrDefault(key);
-                    buckets[key] = (b.Sessions + 1, b.Seconds + row.ConnectedSeconds, b.Tools + row.ToolCalls);
+                    buckets[key] = (b.Sessions + 1, b.Minutes + billed, b.Tools + row.ToolCalls);
                     var agg = byProvider.GetValueOrDefault(pid);
-                    byProvider[pid] = (agg.Sessions + 1, agg.Seconds + row.ConnectedSeconds, agg.Tools + row.ToolCalls);
+                    byProvider[pid] = (agg.Sessions + 1, agg.Minutes + billed, agg.Tools + row.ToolCalls);
                 }
             }
         }
         catch { }
         // Unfiltered queries expose the per-provider breakdown so the UI can list them.
         var list = provider == null
-            ? byProvider.OrderByDescending(p => p.Value.Seconds)
-                .Select(p => new ProviderUsage(p.Key, p.Value.Sessions, p.Value.Seconds / 60.0, p.Value.Tools)).ToList()
+            ? byProvider.OrderByDescending(p => p.Value.Minutes)
+                .Select(p => new ProviderUsage(p.Key, p.Value.Sessions, p.Value.Minutes, p.Value.Tools)).ToList()
             : [];
         // Replay walks these in order; each entry carries the running total up to and including it.
         var samples = new List<UsageSample>(buckets.Count);
         var chart = new List<UsageBucket>(buckets.Count);
-        int cs = 0; double cmin = 0; int ct = 0;
+        int cs = 0, cmin = 0, ct = 0;
         foreach (var (key, v) in buckets)
         {
-            cs += v.Sessions; cmin += v.Seconds / 60.0; ct += v.Tools;
+            cs += v.Sessions; cmin += v.Minutes; ct += v.Tools;
             string label = singleDay ? key : key[5..];
             samples.Add(new(label, samples.Count, cs, cmin, ct));
-            chart.Add(new(label, v.Sessions, v.Seconds / 60.0, v.Tools, 0));
+            chart.Add(new(label, v.Sessions, v.Minutes, v.Tools, 0));
         }
-        return new(sessions, seconds / 60.0, tools, perDay, perHour, list, samples, chart);
+        return new(sessions, minutes, tools, perDay, perHour, list, samples, chart);
     }
 
     private static bool MonthCouldIntersect(string ym, DateTimeOffset from, DateTimeOffset to)

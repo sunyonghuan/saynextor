@@ -324,7 +324,7 @@ internal sealed partial class MainWindow
         var name = Copy("暂无历史", 12, Muted);
         var chart = new UsageChart { Margin = new Thickness(33, 13, 13, 20) };
         var labels = new[] { "语音分钟", "会话时段", "工具调用", "待核对" };
-        string[] tips = ["唤醒连接成功到挂断的累计分钟", "已结束会话数（按开始日期）", "已路由到工具插件的调用次数", "设备释放未确认的会话数"];
+        string[] tips = ["每次会话连接时长按分钟向上取整后累加，不足一分钟按一分钟", "已结束会话数（按开始日期）", "已路由到工具插件的调用次数", "设备释放未确认的会话数"];
         string[] symbols = [Symbols[3], "M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18M12 7v5l4 2",
             "M10 3a7 7 0 1 1 0 14a7 7 0 1 1 0-14M15 15l6 6", "M2 12h6l3-9 4 18 2-9h5"];
         var metrics = labels.Select((label, index) =>
@@ -489,7 +489,7 @@ internal sealed partial class MainWindow
                 GradientOrigin = new RelativePoint(.5, 1, RelativeUnit.Relative),
                 GradientStops = { new GradientStop(Color.Parse("#177769E8"), 0), new GradientStop(Colors.Transparent, 1) }
             } };
-        var unit = Copy("确认分钟", 11, Muted);
+        var unit = Copy("计费分钟", 11, Muted);
         var legend = Stack(period, amount, unit);
         legend.Spacing = 0;
         legend.VerticalAlignment = VerticalAlignment.Center;
@@ -508,7 +508,7 @@ internal sealed partial class MainWindow
         strip.ColumnSpacing = 4;
         strip.Margin = new Thickness(0, 2);
         var status = Columns("*,Auto", title, date);
-        var hint = Columns("*,Auto", Copy("语音分钟按连接成功到挂断计", 11, Muted), Copy("仅计已确认用量", 11, Muted));
+        var hint = Columns("*,Auto", Copy("计费分钟：每次会话不足一分钟按一分钟", 11, Muted), Copy("仅计已确认用量", 11, Muted));
         var dashboard = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,Auto,*,Auto,Auto,Auto") };
         foreach (var item in new Control[] { toolbar, summary, strip, plot, status, timeline, hint })
         {
