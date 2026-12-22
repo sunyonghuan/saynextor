@@ -43,6 +43,6 @@ internal static class TrayFramesTests
             Check(TrayFrames.Frame(motion, n) == TrayFrames.Frame(motion, 0));
             Check(TrayFrames.Frame(motion, 0) != TrayFrames.Frame(motion, 1 % n));
         }
-        Check(TrayFrames.IntervalMs is >= 100 and <= 200);
+        Check(TrayFrames.IntervalMs is >= 250 and <= 600);
     }
 }

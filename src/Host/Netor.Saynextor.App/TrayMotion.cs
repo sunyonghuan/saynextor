@@ -5,8 +5,9 @@ internal enum TrayMotion { Still, Listening, Thinking, Speaking }
 
 internal static class TrayFrames
 {
-    // 140ms ≈ 7fps：低于 100ms 托盘重绘跟不上，高于 200ms 看起来像卡顿。
-    internal const int IntervalMs = 140;
+    // 350ms/帧 ≈ 2.9fps：2 帧状态一圈 0.7s、3 帧的思考一圈 1.05s，接近呼吸节奏。
+    // 140ms 实测太跳；超过 500ms 又会像卡住没反应，区间 250~500 可调。
+    internal const int IntervalMs = 350;
 
     // 索引与 TrayMotion 取值一一对应。
     private static readonly string[][] Sets =
