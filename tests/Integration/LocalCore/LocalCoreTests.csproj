@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="NLayer" Version="1.15.0" />
+    <Compile Include="../../../src/Providers/Local/Protocol.cs" Link="Local/Protocol.cs" />
+    <Compile Include="../../../src/Providers/Local/Settings.cs" Link="Local/Settings.cs" />
+    <Compile Include="../../../src/Providers/Local/Models.cs" Link="Local/Models.cs" />
+    <Compile Include="../../../src/Providers/Local/Pcm.cs" Link="Local/Pcm.cs" />
+    <Compile Include="../../../src/Providers/Local/PlaybackMeter.cs" Link="Local/PlaybackMeter.cs" />
+    <Compile Include="../../../src/Providers/Local/Online/EdgeDrm.cs" Link="Local/Online/EdgeDrm.cs" />
+    <Compile Include="../../../src/Providers/Local/Online/EdgeTokenCheck.cs" Link="Local/Online/EdgeTokenCheck.cs" />
+    <Compile Include="../../Unit/LocalCoreTests.cs" Link="LocalCoreTests.cs" />
+  </ItemGroup>
+</Project>

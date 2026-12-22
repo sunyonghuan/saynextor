@@ -11,6 +11,12 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="org.k2fsa.sherpa.onnx" Version="1.13.8" />
+    <PackageReference Include="Madorin.AI.Runtime.Client" Version="0.1.148" />
+    <PackageReference Include="Madorin.AI.Runtime.Contracts" Version="0.1.148" />
+    <PackageReference Include="NLayer" Version="1.15.0" />
+  </ItemGroup>
+  <ItemGroup>
     <None Update="plugin.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

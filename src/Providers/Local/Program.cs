@@ -7,6 +7,7 @@ internal sealed class Program
     private readonly Dictionary<string, Request> requests = new();
     private long lastId;
     private bool shutdown, outputLevels;
+    private Live? live;
 
     private static async Task<int> Main(string[] args)
     {
@@ -22,6 +23,28 @@ internal sealed class Program
     private void Emit(JsonObject frame)
     {
         if (!output.Writer.TryWrite(frame)) broken.TrySetResult();
+    }
+
+    private void Publish(string name, string? sid, JsonObject payload)
+    {
+        JsonObject frame = new() { ["kind"] = "event", ["name"] = name, ["payload"] = payload };
+        if (sid != null) frame["sessionId"] = sid;
+        Emit(frame);
+    }
+
+    private static async Task Release(Live? session, Request r)
+    {
+        try
+        {
+            if (session != null)
+            {
+                session.Stop();
+                await session.Completion;
+                if (!session.Released) throw new InvalidOperationException();
+            }
+            r.Reply(new() { ["released"] = true });
+        }
+        catch { r.Reply(error: new Fault("internal_error")); }
     }
 
     private async Task Write()
@@ -114,6 +137,11 @@ internal sealed class Program
         }
         finally
         {
+            if (live != null)
+            {
+                live.Stop();
+                try { await live.Completion.WaitAsync(TimeSpan.FromSeconds(8)); } catch (Exception) { }
+            }
             output.Writer.TryComplete();
         }
     }
@@ -182,16 +210,28 @@ internal sealed class Program
                     r.Reply(new() { ["valid"] = true });
                     return;
                 case "session.start":
-                    p.Need("mode");
-                    if (p.Str("mode") == "text") throw new Fault("unsupported_capability");
-                    throw new Fault("unsupported_capability");
+                    if (live != null && (!live.Completion.IsCompleted || !live.Released)) throw new Fault("invalid_state");
+                    if (p.Need("mode") == "text") throw new Fault("unsupported_capability");
+                    if (p.Str("mode") != "voice") throw new Fault("invalid_argument", "mode");
+                    if (p.Need("inputDeviceId") != "default" || p.Need("outputDeviceId") != "default")
+                        throw new Fault("device_unavailable");
+                    Config(p);
+                    live = new Live(r, Publish);
+                    live.Begin();
+                    return;
                 case "session.interrupt":
                 case "session.stop":
                 case "session.input":
-                    throw new Fault("unsupported_capability");
+                    if (live == null || live.Id != r.Sid) throw new Fault("stale_session");
+                    if (r.Name == "session.input") throw new Fault("unsupported_capability");
+                    if (r.Name == "session.interrupt") { live.Interrupt(r); return; }
+                    p.Need("reason");
+                    _ = Release(live, r);
+                    return;
                 case "plugin.shutdown":
                     p.Need("reason");
                     shutdown = true;
+                    live?.Stop();
                     r.Reply(new JsonObject());
                     return;
                 case "session.tools":
