@@ -6,7 +6,7 @@ internal static class VoiceDefaultsTests
     public static void Run()
     {
         var def = VoiceDefaults.Instructions;
-        if (string.IsNullOrWhiteSpace(def) || !def.Contains("小未来") || !def.Contains("host.hangup"))
+        if (string.IsNullOrWhiteSpace(def) || !def.Contains("小薇") || !def.Contains("host.hangup") || !def.Contains("同音错别字"))
             throw new Exception("system default prompt content");
         if (!VoiceDefaults.Unset(null) || !VoiceDefaults.Unset("") || !VoiceDefaults.Unset("  ") || VoiceDefaults.Unset("改"))
             throw new Exception("unset detection");

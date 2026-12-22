@@ -6,6 +6,8 @@ namespace Netor.Saynextor.Providers.Local;
 internal sealed class Stt : IDisposable
 {
     private const int Rate = 16000;
+    // 480 ms 流式模型按 2 线程即可跟上实时节拍；跟随 ProcessorCount 会在空闲聆听时占满整机。
+    private const int Threads = 2;
     private readonly OnlineRecognizer recognizer;
     private OnlineStream stream;
 
@@ -29,7 +31,7 @@ internal sealed class Stt : IDisposable
                     Joiner = Model("joiner.int8.onnx")
                 },
                 Tokens = Model("tokens.txt"),
-                NumThreads = Math.Max(1, Environment.ProcessorCount - 1),
+                NumThreads = Threads,
                 Provider = "cpu"
             },
             DecodingMethod = "greedy_search",

@@ -5,8 +5,8 @@
     <ApplicationIcon>Assets/Saynextor.ico</ApplicationIcon>
     <AssemblyName>Saynextor</AssemblyName>
     <RootNamespace>Netor.Saynextor.App</RootNamespace>
-    <Version>0.0.15</Version>
-    <FileVersion>0.0.15.0</FileVersion>
+    <Version>0.0.16</Version>
+    <FileVersion>0.0.16.0</FileVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <WakeRid>$(RuntimeIdentifier)</WakeRid>
