@@ -6,7 +6,7 @@
 
 - 从仓库根目录执行 `scripts/publish.cmd -Project local -Platform win-x64`。构建脚本默认查找同级 `Netor.Madorin.Ai.Runtime/releases/Madorin-Cli`，也可通过 `SAYNEXTOR_WORKER_ROOT` 指向该层目录。`<rid>/madorin-cli/bin/providers.manifest.json` 必须与 RID 和锁定版本 `0.1.148` 一致。
 - `plugins/local/plugin.json` 是宿主清单。`plugins/local/<rid>/` 下放入口程序、SDL2、ONNX Runtime、sherpa-onnx 原生库；`workers/` 下只需 `madorin-provider-deepseek` 和 `madorin-provider-openai`（Windows 带 `.exe`，Unix 需要可执行权限）。原部署的 `madorin-cli/bin/` 仅作为 Worker 路径兼容项。
-- `models/` 不随包分发。另行部署到入口程序同级，需包含 `stt/<配置的模型包>/` 和 `vad/`，两者均含 `manifest.json`。不要把配置密钥或会话数据打入包。
+- `scripts/start.cmd` 和 `scripts/publish.cmd` 从仓库 `models/stt/<模型包>/`、`models/vad/` 读取 `manifest.json`，校验大小与 SHA-256 后，将清单及列出的运行文件复制到 Local 入口程序同级的 `models/`。不复制测试录音和脚本。单独执行 `dotnet publish` 不包含此打包步骤。不要把配置密钥或会话数据打入包。
 - Worker 打包支持 win-x64、linux-x64、osx-arm64。win-arm64、linux-arm64、osx-x64 不随包提供 Worker；缺少所选 Worker 时会话返回 `unsupported_capability`。OpenAI 地址需支持 `/responses`。
 - `doctor --config-stdin --json` 从 stdin 读取一行 UTF-8 配置对象，只做离线检查。`runtime` 阶段检查 Worker 握手，不调用在线模型。退出码：0 通过、2 配置错误、3 依赖错误、5 协议或令牌校验失败、6 超时。
 

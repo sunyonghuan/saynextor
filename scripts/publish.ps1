@@ -1,6 +1,6 @@
 ﻿#requires -Version 5.1
 param(
-    [Alias('p','rid','platforms')][string[]]$Platform = @('all'),
+    [Alias('p','rid','platforms')][string[]]$Platform,
     [Alias('v')][string]$Version,
     [Alias('j','id','projects')][string[]]$Project = @('all'),
     [switch]$Aot = $true,
@@ -8,26 +8,28 @@ param(
     [Alias('h','?')][switch]$Help
 )
 . "$PSScriptRoot/build-common.ps1"
+if (!$PSBoundParameters.ContainsKey('Platform')) { $Platform = @(Get-LocalRid) }
 $latest = Get-LatestVersion
 $nextVersion = Get-NextVersion
 $short = @{ host='app'; main='app'; saynextor='app'; saynext='app'; a='atom'; b='blink'; m='moss'; n='notes'; c='command'; al='aliyun'; l='local'; mc='mcp'; o='orca' }
 if ($Help) {
     Write-Host @"
 用法: publish.cmd [-Platform 平台列表] [-Project 项目列表] [-Version x.y.z] [-Aot] [-PlanOnly] [-Help]
-  -p, -Platform   默认 all: $($platforms -join ',')
+  -p, -Platform   默认当前平台；指定 all 发布全部平台: $($platforms -join ',')
   -j, -Project    默认 all: $($projects.Keys -join ',')
                   host=app, a=atom, b=blink, m=moss, n=notes, c=command, al=aliyun, l=local, mc=mcp, o=orca
                   分组: animation, provider, tools
   -v, -Version    省略时自动取最高已发布版本（含 csproj 默认版本）补丁号 +1，当前为 $nextVersion；
                   指定时范围 0..65534，写入程序集及插件清单
   -Aot            默认开启 Native AOT，异平台使用 PublishAotCross.Tools
-  -PlanOnly       只列出发布项目、目标平台和 Local Worker 名称，不构建、不写版本
+  -PlanOnly       只列出发布项目、目标平台和 Local 依赖，不构建、不写版本
   -h, -Help       只显示帮助
   输出: releases/<版本>/<RID>/，单插件仅更新 plugins/<id>/；skills/ 始终随发布更新
   publish.cmd -p win-x64,linux-x64 -j a,b -v 1.2.3
   publish.cmd -p win-x64 -j local,mcp
-  publish.cmd -p win-x64 -j all -PlanOnly
-  Local 的 Worker 取自 SAYNEXTOR_WORKER_ROOT 或同级 Runtime 仓库，STT/VAD 模型另行部署。
+  publish.cmd -PlanOnly
+  publish.cmd -p all -PlanOnly
+  Local 的 Worker 取自 SAYNEXTOR_WORKER_ROOT 或同级 Runtime 仓库，STT/VAD 模型按仓库清单随包复制。
 "@
     return
 }
@@ -62,6 +64,7 @@ if ($PlanOnly) {
     foreach ($rid in $targets) {
         Write-Output "[$rid] $($selected -join ',')"
         if ('local' -in $selected) {
+            Write-Output "  local/models: stt/*/manifest.json, vad/manifest.json and listed files"
             $workers = @(Get-VoiceWorkers $rid)
             if ($workers.Count) { Write-Output "  local/workers: $($workers -join ',')" }
             else { Write-Output '  local: no bundled worker (unsupported_capability)' }
@@ -70,7 +73,9 @@ if ($PlanOnly) {
     return
 }
 # Check all requested RIDs before any build or install. Avoid a partially published version.
+$voiceModels = @()
 if ('local' -in $selected) {
+    $voiceModels = @(Get-VoiceModelFiles)
     foreach ($rid in $targets) { $null = Get-VoiceWorkerFiles $rid }
 }
 foreach ($rid in $targets) {
@@ -82,7 +87,7 @@ foreach ($rid in $targets) {
             $raw = Join-Path ([IO.Path]::GetTempPath()) "saynextor-$([guid]::NewGuid().ToString('N'))"
             try {
                 Publish-Component $id $rid $raw Release $Version $true
-                Copy-NativePackage $id $rid $raw $bundle
+                Copy-NativePackage $id $rid $raw $bundle $voiceModels
             } finally {
                 if (Test-Path -LiteralPath $raw) { Remove-Item -LiteralPath $raw -Recurse -Force }
             }

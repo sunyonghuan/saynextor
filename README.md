@@ -19,11 +19,12 @@
 在仓库根目录执行（Windows PowerShell）：
 
 ```powershell
-.\scripts\publish.cmd -p win-x64 -j all -PlanOnly   # 只看计划，不生成文件
-.\scripts\publish.cmd -p win-x64 -j all             # 宿主和全部插件
+.\scripts\publish.cmd -PlanOnly                    # 预览本机平台的发布计划
+.\scripts\publish.cmd                              # 当前平台：宿主和全部插件
+.\scripts\publish.cmd -p all                       # 显式发布全部平台，需先备齐对应 Worker
 .\scripts\publish.cmd -p win-x64 -j local,mcp       # 只发布 Local 和 MCP
 ```
 
-`all` 自动发现 `src/Providers`、`src/Animations`、`src/Tools` 中带 `plugin.json` 的项目，宿主依赖库随宿主编译。也可使用 `provider`、`animation`、`tools` 分组。正式发布输出到 `releases/<版本>/<RID>/` 并记录版本；`-PlanOnly` 仅展示选择，不校验外部文件。`scripts/Publish-WinX64.ps1 -Current` 等价于 win-x64 全量发布，不带 `-Current` 仍走原固定清单的便携评审链。
+省略 `-p` 时只检查当前平台的依赖，不受其他平台 Worker 版本影响。`-j all`（默认）自动发现 `src/Providers`、`src/Animations`、`src/Tools` 中带 `plugin.json` 的项目，宿主依赖库随宿主编译。也可使用 `provider`、`animation`、`tools` 分组。正式发布输出到 `releases/<版本>/<RID>/` 并记录版本；`-PlanOnly` 仅展示选择，不校验外部文件。`scripts/Publish-WinX64.ps1 -Current` 等价于 win-x64 全量发布，不带 `-Current` 仍走原固定清单的便携评审链。
 
-[Local 发布依赖](src/Providers/Local/README.md)：支持的 RID 需准备与脚本锁定版本一致的模型 Worker，不打包完整 Runtime。STT 和 VAD 模型需另行部署。
+[Local 发布依赖](src/Providers/Local/README.md)：支持的 RID 需准备与脚本锁定版本一致的模型 Worker，不打包完整 Runtime。发布 Local 时会校验并复制仓库中的 STT、VAD 模型和清单。

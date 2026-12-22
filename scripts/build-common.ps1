@@ -171,6 +171,66 @@ function Install-VoiceWorkers([string]$Rid,[string]$Destination) {
     }
 }
 
+# Return a verified allowlist, not a recursive copy of model archives, samples or scripts.
+function Get-VoiceModelFiles {
+    $root = Join-Path $repo 'models'
+    $packages = @(Get-ChildItem -LiteralPath "$root/stt" -Directory | Sort-Object Name)
+    if (!$packages.Count) { throw "No STT model packages in $root/stt" }
+    $settings = [IO.File]::ReadAllText("$repo/src/Providers/Local/Settings.cs")
+    $default = [regex]::Match($settings, 'const\s+string\s+DefaultSttModel\s*=\s*"([^"]+)"').Groups[1].Value
+    if (!$default -or $default -cnotin $packages.Name) { throw "Missing default STT model: $default" }
+    $required = @{
+        stt = @('encoder.int8.onnx','decoder.onnx','joiner.int8.onnx','tokens.txt')
+        vad = @('silero_vad.onnx')
+    }
+    foreach ($relative in (@('vad') + @($packages | ForEach-Object { "stt/$($_.Name)" }))) {
+        $kind = $relative.Split('/')[0]
+        $dir = Get-Item -LiteralPath "$root/$relative"
+        if (!$dir.PSIsContainer -or ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Invalid voice model directory: $relative"
+        }
+        $manifest = Get-Item -LiteralPath "$($dir.FullName)/manifest.json"
+        if ($manifest.PSIsContainer -or ($manifest.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Invalid voice model manifest: $relative"
+        }
+        $data = Get-Content -Raw -Encoding UTF8 -LiteralPath $manifest.FullName | ConvertFrom-Json
+        if ($data.kind -cne $kind -or ($kind -eq 'stt' -and $data.name -cne $dir.Name) -or $data.files -isnot [array]) {
+            throw "Invalid voice model metadata: $relative"
+        }
+        $seen = @{}
+        foreach ($item in $data.files) {
+            $name = $item.path
+            if ($name -isnot [string] -or $name -cnotmatch '\A[A-Za-z0-9_-][A-Za-z0-9._-]*\.(onnx|txt|model)\z' -or $seen.ContainsKey($name)) {
+                throw "Unsafe or duplicate model file in $relative/manifest.json"
+            }
+            $seen[$name] = $true
+            $file = Get-Item -LiteralPath "$($dir.FullName)/$name"
+            if (($item.size -isnot [int] -and $item.size -isnot [long]) -or $item.sha256 -isnot [string] -or
+                $file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+                $file.Name -cne $name -or !$file.Length -or $file.Length -ne $item.size -or
+                $item.sha256 -notmatch '\A[0-9a-f]{64}\z' -or (Get-Sha256 $file.FullName) -ine $item.sha256) {
+                throw "Voice model size or SHA256 mismatch: $relative/$name"
+            }
+            [pscustomobject]@{ Path = "$relative/$name"; Source = $file.FullName; Hash = $item.sha256 }
+        }
+        foreach ($name in $required[$kind]) {
+            if ($name -cnotin $seen.Keys) { throw "Missing required model entry: $relative/$name" }
+        }
+        [pscustomobject]@{ Path = "$relative/manifest.json"; Source = $manifest.FullName; Hash = Get-Sha256 $manifest.FullName }
+    }
+}
+
+function Install-VoiceModels([string]$Destination, [object[]]$Files) {
+    if (!$Files) { $Files = @(Get-VoiceModelFiles) }
+    foreach ($file in $Files) {
+        $target = "$Destination/models/$($file.Path)"
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
+        [IO.File]::Copy($file.Source, $target, $true)
+        if ((Get-Sha256 $target) -ine $file.Hash) { throw "Voice model copy failed: $target" }
+    }
+    Write-Host "Local STT/VAD: $($Files.Count) verified files -> $Destination/models"
+}
+
 function Publish-Component([string]$Id,[string]$Rid,[string]$Output,[string]$Configuration,[string]$ReleaseVersion,[bool]$Native) {
     $dest = $Output
     $exe = if ($Rid.StartsWith('win-')) { 'Saynextor.exe' } else { 'Saynextor' }
@@ -198,7 +258,11 @@ function Publish-Component([string]$Id,[string]$Rid,[string]$Output,[string]$Con
     Write-Host "[$Configuration $Rid] $Id $ReleaseVersion -> $dest"
     Invoke-Sdk $options
     if (!(Test-Path -LiteralPath "$dest/$exe" -PathType Leaf)) { throw "Missing entry: $dest/$exe" }
-    if ($Id -eq 'local') { Install-VoiceWorkers $Rid $dest }
+    if ($Id -eq 'local') {
+        Install-VoiceWorkers $Rid $dest
+        # Release copies models directly into the filtered bundle, not the SDK scratch tree.
+        if (!$release) { Install-VoiceModels $dest }
+    }
     if (Uses-Sdl $Id) { Install-Sdl $Rid $dest }
     if ($Id -ne 'app') {
         # The catalog reads one manifest above the RID, not the SDK's nested copy.
@@ -210,7 +274,7 @@ function Publish-Component([string]$Id,[string]$Rid,[string]$Output,[string]$Con
 }
 
 # Keep the payload separate from SDK output and never ship mutable settings.
-function Copy-NativePackage([string]$Id,[string]$Rid,[string]$Raw,[string]$Bundle) {
+function Copy-NativePackage([string]$Id,[string]$Rid,[string]$Raw,[string]$Bundle,[object[]]$VoiceModels) {
     $win = $Rid.StartsWith('win-')
     $mac = $Rid.StartsWith('osx-')
     $src = $Raw
@@ -244,6 +308,7 @@ function Copy-NativePackage([string]$Id,[string]$Rid,[string]$Raw,[string]$Bundl
     }
     if ($Id -eq 'local') {
         foreach ($name in (Get-VoiceWorkers $Rid)) { $required += "workers/$name" }
+        Install-VoiceModels $dest $VoiceModels
     }
     if ($Id -in 'app','local') {
         if ($win) { $required += @('onnxruntime.dll','sherpa-onnx-c-api.dll') }
