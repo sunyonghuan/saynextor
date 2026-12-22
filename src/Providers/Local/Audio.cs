@@ -18,8 +18,8 @@ internal sealed partial class Audio : IDisposable
     }
 
     private const string Lib = "SDL2";
-    [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8), UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    private static partial string? SDL_GetError();
+    [LibraryImport(Lib), UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
+    private static partial nint SDL_GetError();
     [LibraryImport(Lib), UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     private static partial int SDL_InitSubSystem(uint flags);
     [LibraryImport(Lib), UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
@@ -42,11 +42,11 @@ internal sealed partial class Audio : IDisposable
     private static unsafe partial int SDL_QueueAudio(uint id, byte* data, uint length);
 
     private const uint AudioSubSystem = 0x10;
-    private const int AllowedFrequencyChange = 0x2;
+    private const ushort S16LE = 0x8010;
 
     private uint input, output;
     private bool initialized, inputPaused;
-    public int OutputRate { get; private set; } = 24000;
+    public int OutputRate => Mp3Decoder.Rate;
     public uint Remaining => SDL_GetQueuedAudioSize(output);
     public void Clear() => SDL_ClearQueuedAudio(output);
 
@@ -54,18 +54,27 @@ internal sealed partial class Audio : IDisposable
     {
         // SDL_GetError text may name devices or drivers; never forward it. Distinguish a
         // missing or unloadable audio backend from a device that could not be opened.
-        var reason = SDL_GetError();
+        // SDL owns the returned buffer. Copy it without freeing it.
+        var reason = Marshal.PtrToStringUTF8(SDL_GetError());
         var missing = string.IsNullOrEmpty(reason) || reason.Contains("SDL_Init", StringComparison.OrdinalIgnoreCase) ||
             reason.Contains("not initialized", StringComparison.OrdinalIgnoreCase);
         return new Fault(missing ? "audio_backend_unavailable" : "device_unavailable");
     }
 
-    private static uint Open(int rate, int capture, out int actualRate)
+    internal static bool MatchesPcm(int rate, int actualRate, ushort format, byte channels) =>
+        actualRate == rate && format == S16LE && channels == 1;
+
+    private static uint Open(int rate, int capture)
     {
-        Spec spec = new() { Frequency = rate, Format = 0x8010, Channels = 1, Samples = 512 };
-        uint device = SDL_OpenAudioDevice(0, capture, ref spec, out var actual, capture == 0 ? AllowedFrequencyChange : 0);
-        actualRate = actual.Frequency > 0 ? actual.Frequency : rate;
-        return device != 0 ? device : throw Failure();
+        Spec spec = new() { Frequency = rate, Format = S16LE, Channels = 1, Samples = 512 };
+        // Keep queue bytes in mono S16LE. SDL converts to the hardware format internally.
+        uint device = SDL_OpenAudioDevice(0, capture, ref spec, out var actual, changes: 0);
+        if (device == 0) throw Failure();
+        if (MatchesPcm(rate, actual.Frequency, actual.Format, actual.Channels))
+            return device;
+
+        SDL_CloseAudioDevice(device);
+        throw new Fault("device_unavailable");
     }
 
     public void Start()
@@ -74,14 +83,16 @@ internal sealed partial class Audio : IDisposable
         {
             if (SDL_InitSubSystem(AudioSubSystem) != 0) throw Failure();
             initialized = true;
-            output = Open(24000, 0, out var rate);
-            OutputRate = rate;
-            input = Open(16000, 1, out _);
+            output = Open(OutputRate, 0);
+            input = Open(16000, 1);
             SDL_PauseAudioDevice(output, 0);
             SDL_PauseAudioDevice(input, 0);
             Check();
         }
-        catch { throw Failure(); }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+        {
+            throw new Fault("audio_backend_unavailable");
+        }
     }
 
     private void Check()

@@ -17,6 +17,12 @@ public sealed class EdgeTtsClient : IAsyncDisposable
     private readonly ClientWebSocket _socket = new();
     private readonly string _trustedClientToken;
     private bool _disposed;
+    private Task? _connection;
+    private int _used;
+
+    // Handshake only: never send text until the first sentence is ready.
+    internal Task PrepareAsync(CancellationToken token) => _connection ??= ConnectAsync(token);
+    internal void Abort() => _socket.Abort();
 
     /// <summary>创建客户端。令牌默认使用已验证的消费者朗读令牌。</summary>
     public EdgeTtsClient(string? trustedClientToken = null)
@@ -65,7 +71,8 @@ public sealed class EdgeTtsClient : IAsyncDisposable
         }
 
         var written = 0;
-        await ConnectAsync(cancellationToken);
+        if (Interlocked.Exchange(ref _used, 1) != 0) throw new InvalidOperationException();
+        await PrepareAsync(cancellationToken).WaitAsync(cancellationToken);
         await SendTextAsync(BuildConfigMessage(), cancellationToken);
         await SendTextAsync(BuildSsmlMessage(text, voice, rate, volume, pitch), cancellationToken);
         await ReceiveAudioAsync(

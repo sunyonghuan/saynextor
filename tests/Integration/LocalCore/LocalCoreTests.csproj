@@ -1,11 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <OutputType>Exe</OutputType>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="NLayer" Version="1.15.0" />
+    <None Update="tone-24k.mp3" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Include="NLayer" Version="3.1.1" />
+    <Compile Include="../../../src/Providers/Local/Audio.cs" Link="Local/Audio.cs" />
     <Compile Include="../../../src/Providers/Local/Protocol.cs" Link="Local/Protocol.cs" />
     <Compile Include="../../../src/Providers/Local/Settings.cs" Link="Local/Settings.cs" />
     <Compile Include="../../../src/Providers/Local/Models.cs" Link="Local/Models.cs" />

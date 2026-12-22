@@ -50,6 +50,11 @@ internal sealed partial class MainWindow
         var provider = services.BuildServiceProvider();
         _voice = new(provider.GetRequiredService<IPublisher>());
         _tools = new ToolRegistry(message => Dispatcher.UIThread.Post(() => _notice.Text = message));
+        _tools.Changed += id => Dispatcher.UIThread.Post(() =>
+        {
+            if (!_closing && !_reloadingTools && _page == PageTools && Prefs.EnabledTools.Contains(id))
+                Navigate(PageTools);
+        });
         _voice.Registry = _tools;
         _snapshot = _voice.Current;
         _usage = new UsageRecorder(AppContext.BaseDirectory);

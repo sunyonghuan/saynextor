@@ -32,7 +32,8 @@ internal static class Protocol
     public const int Limit = 1024 * 1024;
     public const long Max = 9007199254740991;
     public const string Id = "local";
-    public const string Version = "0.0.1";
+    // 版本取自程序集，与 plugin.json 的 version 保持一致（与 MOSS、阿里云一致）。
+    public static readonly string Version = typeof(Protocol).Assembly.GetName().Version!.ToString(3);
 
     public static JsonObject Parse(byte[] bytes)
     {
@@ -51,7 +52,8 @@ internal static class Protocol
         JsonObject o = new()
         {
             ["id"] = Id, ["version"] = Version, ["protocolMajor"] = 1,
-            ["protocolMinor"] = 1, ["capabilities"] = new JsonArray(JsonValue.Create("doctor"))
+            ["protocolMinor"] = 1,
+            ["capabilities"] = new JsonArray(JsonValue.Create("doctor"), JsonValue.Create("models.list"))
         };
         if (!describe) o["role"] = "provider";
         else
@@ -60,12 +62,12 @@ internal static class Protocol
             o["configVersion"] = 1;
             o["configSchema"] = JsonNode.Parse("""
                 {"type":"object","additionalProperties":false,"properties":{
-                  "llmProtocol":{"type":"string","title":"LLM 协议","enum":["deepseek","openai"],"default":"deepseek"},
-                  "llmBaseUrl":{"type":"string","title":"服务地址（留空用协议默认）","default":""},
+                  "llmProtocol":{"type":"string","title":"协议","enum":["deepseek","openai"],"default":"deepseek","x-inline":"provider"},
+                  "llmBaseUrl":{"type":"string","title":"服务地址","x-placeholder":"留空用协议默认","default":""},
                   "apiKey":{"type":"string","title":"LLM API 密钥","format":"secret","default":""},
-                  "llmModel":{"type":"string","title":"模型","default":"deepseek-chat"},
-                  "sttModel":{"type":"string","title":"STT 模型目录名","default":"sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05"},
-                  "ttsRate":{"type":"string","title":"晓晓语速（-100..100，0 为正常）","default":"0"},
+                  "llmModel":{"type":"string","title":"模型","x-source":"provider.models.list","x-placeholder":"请选择模型","default":""},
+                  "sttModel":{"type":"string","title":"STT 模型","x-placeholder":"留空用内置流式模型","default":"sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05"},
+                  "ttsRate":{"type":"string","title":"晓晓语速","x-placeholder":"-100 ~ 100，0 为正常","default":"0"},
                   "welcomeText":{"type":"string","title":"欢迎语（留空关闭）","default":""},
                   "instructions":{"type":"string","title":"系统提示词","default":""}
                 }}
@@ -87,11 +89,19 @@ internal static class Protocol
         if (c.ContainsKey("apiKey") && (c.Str("apiKey") is not string key || key.Any(ch => ch < 33 || ch > 126)))
             throw new Fault("invalid_argument", "apiKey");
         if (protocol == "deepseek" && string.IsNullOrEmpty(c.Str("apiKey"))) throw new Fault("invalid_argument", "apiKey");
-        if (c.ContainsKey("llmModel") && (c.Str("llmModel") is not { Length: > 0 and <= 256 } model ||
-            model.Any(char.IsControl) || model.Any(char.IsWhiteSpace))) throw new Fault("invalid_argument", "llmModel");
-        if (c.ContainsKey("sttModel") && (c.Str("sttModel") is not { Length: > 0 and <= 256 } stt ||
-            stt.Any(ch => ch is '/' or '\\' or ':' || char.IsControl(ch) || char.IsWhiteSpace(ch)))) throw new Fault("invalid_argument", "sttModel");
-        if (c.ContainsKey("ttsRate") && (c.Str("ttsRate") is not string rate || !int.TryParse(rate, out int r) || r is < -100 or > 100))
+        // 模型由目录（provider.models.list）选择：允许留空（回落默认模型），只做格式校验。
+        if (c.ContainsKey("llmModel"))
+        {
+            string? model = c.Str("llmModel");
+            if (model == null || model.Length > 256 || model.Any(char.IsControl) || model.Any(char.IsWhiteSpace))
+                throw new Fault("invalid_argument", "llmModel");
+        }
+        // 空串等价于留空：回落到内置流式模型 / 语速 0（schema 占位提示即此语义）。
+        if (c.ContainsKey("sttModel") && c.Str("sttModel") is { Length: > 0 } stt &&
+            (stt.Length > 256 || stt.Any(ch => ch is '/' or '\\' or ':' || char.IsControl(ch) || char.IsWhiteSpace(ch))))
+            throw new Fault("invalid_argument", "sttModel");
+        if (c.ContainsKey("ttsRate") && c.Str("ttsRate") is { Length: > 0 } rate &&
+            (!int.TryParse(rate, out int r) || r is < -100 or > 100))
             throw new Fault("invalid_argument", "ttsRate");
         if (c.ContainsKey("instructions") && (c.Str("instructions") is not string ins || ins.EnumerateRunes().Count() > 16000))
             throw new Fault("invalid_argument", "instructions");

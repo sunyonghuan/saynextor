@@ -11,6 +11,7 @@ if (args is ["--mcp-unit"])
     var mcpSw = System.Diagnostics.Stopwatch.StartNew();
     McpConfigStoreTests.Run();
     McpToolCatalogTests.Run();
+    await McpReloadCoordinatorTests.Run();
     Console.WriteLine($"mcp-unit PASS in {mcpSw.ElapsedMilliseconds}ms");
     return 0;
 }

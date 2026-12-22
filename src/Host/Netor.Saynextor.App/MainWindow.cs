@@ -29,7 +29,7 @@ internal sealed partial class MainWindow : Window
 
     private static bool ReducedMotion() => OperatingSystem.IsWindows() &&
         AnimationPolicy(0x1042, 0, out int enabled, 0) != 0 && enabled == 0;
-    private readonly PluginCatalog _catalog;
+    private PluginCatalog _catalog;
 
     private void Toast(string text, ToastKind kind = ToastKind.Info, string? retryLabel = null, Action? retry = null) =>
         toastHostField?.Show(text, kind, retryLabel, retry);
@@ -256,6 +256,13 @@ internal sealed partial class MainWindow : Window
         var title = Copy(Titles[page], 16);
         title.FontWeight = FontWeight.Bold;
         Control headerAction = Copy(typeof(MainWindow).Assembly.GetName().Version!.ToString(3) + "　/　本地设置", 12, Muted);
+        if (page == PageTools)
+        {
+            var refresh = IconAction(IconRefresh, _reloadingTools ? "正在刷新工具插件…" : "刷新工具插件",
+                () => _ = ReloadToolPluginsAsync());
+            refresh.IsEnabled = !_reloadingTools;
+            headerAction = _reloadingTools ? Columns("Auto,Auto", Copy("刷新中…", 12, Muted), refresh) : refresh;
+        }
         if (page == PageMcp) headerAction = McpHeaderActions();
         if (page == PageSettings)
         {

@@ -1,6 +1,6 @@
 namespace Netor.Saynextor.Providers.Local;
 
-internal sealed class Program
+internal sealed partial class Program
 {
     private readonly Channel<JsonObject> output = Channel.CreateBounded<JsonObject>(144);
     private readonly TaskCompletionSource broken = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -32,6 +32,19 @@ internal sealed class Program
         Emit(frame);
     }
 
+    private ModelDirectory? models;
+
+    // provider.models.list 异步返回；ModelDirectory 自带 busy 互斥。
+    private async Task ListModels(Request r, JsonObject payload)
+    {
+        try
+        {
+            models ??= new ModelDirectory();
+            r.Reply(await models.ListAsync(payload, r));
+        }
+        catch (Fault error) { r.Reply(error: error); }
+    }
+
     private static async Task Release(Live? session, Request r)
     {
         try
@@ -55,7 +68,13 @@ internal sealed class Program
         await foreach (var frame in output.Reader.ReadAllAsync())
         {
             if (++id > Max) throw new InvalidDataException();
-            frame["id"] = $"p:{id}";
+            string wireId = $"p:{id}";
+            if (frame.Str("name") == "tool.request" && !Bind(frame, wireId))
+            {
+                id--;
+                continue;
+            }
+            frame["id"] = wireId;
             if (frame.Str("kind") == "event")
             {
                 string topic = frame.Need("name");
@@ -185,11 +204,6 @@ internal sealed class Program
             throw new InvalidDataException();
     }
 
-    private void Complete(JsonObject frame)
-    {
-        if (!frame.Need("replyTo").StartsWith("p:", StringComparison.Ordinal)) return;
-    }
-
     private void Dispatch(Request r)
     {
         try
@@ -216,7 +230,7 @@ internal sealed class Program
                     if (p.Need("inputDeviceId") != "default" || p.Need("outputDeviceId") != "default")
                         throw new Fault("device_unavailable");
                     Config(p);
-                    live = new Live(r, Publish);
+                    live = new Live(r, Publish, new Runtime.HostTools(r.Sid!, () => directory, Ask));
                     live.Begin();
                     return;
                 case "session.interrupt":
@@ -234,8 +248,14 @@ internal sealed class Program
                     live?.Stop();
                     r.Reply(new JsonObject());
                     return;
+                case "provider.models.list":
+                    Config(p);
+                    _ = ListModels(r, p);
+                    return;
                 case "session.tools":
-                    throw new Fault("unsupported_capability");
+                    directory = ToolDirectory.Read(p, directory);
+                    r.Reply(new() { ["revision"] = directory.Revision });
+                    return;
                 default:
                     throw new Fault("unsupported_method");
             }

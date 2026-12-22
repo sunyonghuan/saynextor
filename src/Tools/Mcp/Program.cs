@@ -389,13 +389,21 @@ static async Task<int> RunWorkerAsync()
             {
                 if (string.IsNullOrEmpty(tool)) { await Reply(frame, error: "invalid_argument"); return; }
                 var handle = active.ActiveServers.Values.FirstOrDefault(h => h.Catalog.Mappings.ContainsKey(tool));
+                if (handle is { FromCache: true })
+                {
+                    // Never dispatch to a sessionless startup cache. Resolve again after the live swap.
+                    await active.ApplyAsync(cts.Token);
+                    handle = active.ActiveServers.Values.FirstOrDefault(h => h.Catalog.Mappings.ContainsKey(tool));
+                    if (handle is { FromCache: true }) { await Reply(frame, error: "busy"); return; }
+                }
                 if (handle is null) { await Reply(frame, error: "tool_not_found"); return; }
                 using var result = await handle.Router.InvokeAsync(tool, argsNode, cts.Token);
                 if (!result.RootElement.TryGetProperty("result", out var toolResult)) throw new InvalidDataException();
                 await Reply(frame, new JsonObject { ["callId"] = callId, ["value"] = JsonNode.Parse(toolResult.GetRawText()) });
             }
             catch (OperationCanceledException) { await Reply(frame, error: "cancelled"); }
-            catch (Exception ex) when (ex is KeyNotFoundException or InvalidOperationException) { await Reply(frame, error: "tool_not_found"); }
+            catch (KeyNotFoundException) { await Reply(frame, error: "tool_not_found"); }
+            catch (InvalidOperationException) { await Reply(frame, error: "busy"); }
             catch { await Reply(frame, error: "internal_error"); }
             finally
             {

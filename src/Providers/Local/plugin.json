@@ -3,7 +3,7 @@
   "role": "provider",
   "version": "0.0.1",
   "displayName": "本地语音",
-  "description": "语音供应商：本地 STT 与播放在本机完成，LLM 经 Madorin AI Runtime 调用，TTS 使用微软在线晓晓。",
+  "description": "语音供应商：本地 STT 与播放在本机完成，LLM 直连模型 Worker，TTS 使用微软在线晓晓。",
   "protocolMajor": 1,
   "entrypoints": {
     "win-x64": "win-x64/local.provider.exe",

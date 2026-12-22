@@ -3,15 +3,14 @@ using Netor.Saynextor.Providers.Local.Runtime;
 
 namespace Netor.Saynextor.Providers.Local;
 
-// 单个语音会话：半双工采集 → VAD → 流式 STT → Runtime Run → 晓晓 TTS → SDL2 播放。
-internal sealed class Live(Request start, Action<string, string?, JsonObject> publish)
+// 单个语音会话：半双工采集 → VAD → 流式 STT → Worker IPC → 晓晓 TTS → SDL2 播放。
+internal sealed class Live(Request start, Action<string, string?, JsonObject> publish, HostTools tools)
 {
     private const int FrameBytes = 640;          // 20 ms @16 kHz S16LE
     private const int FrameSamples = FrameBytes / 2;
     private const long InputStallMs = 3000;
     private const long PartialMs = 150;
     private const long LevelMs = 60;
-    private const int WarmTimeoutSeconds = 15;
 
     private readonly Settings settings = Settings.Parse(start.Payload["config"]!.AsObject());
     private readonly CancellationTokenSource stop = new();
@@ -20,7 +19,8 @@ internal sealed class Live(Request start, Action<string, string?, JsonObject> pu
     private readonly PlaybackMeter meter = new();
     private Stt? stt;
     private Vad? vad;
-    private Task<LlmRuntime>? warm;
+    private WorkerClient? worker;
+    private Conversation? conversation;
     private string? runId;
     private bool speaking, released, active, closed;
 
@@ -66,7 +66,8 @@ internal sealed class Live(Request start, Action<string, string?, JsonObject> pu
         init.CancelAfter(29000);
         try
         {
-            string exe = LlmRuntime.Locate() ?? throw new Fault("unsupported_capability");
+            worker = await WorkerClient.OpenAsync(settings, init.Token);
+            conversation = new Conversation(worker, settings, tools);
             try
             {
                 await Task.Run(() =>
@@ -86,9 +87,10 @@ internal sealed class Live(Request start, Action<string, string?, JsonObject> pu
             {
                 throw new Fault("audio_backend_unavailable");
             }
-            warm = Task.Run(() => LlmRuntime.StartAsync(exe, settings, stop.Token));
             active = true;
             start.Reply(new() { ["state"] = "listening" });
+            if (!string.IsNullOrWhiteSpace(settings.WelcomeText))
+                await Turn(settings.WelcomeText, welcome: true);
             await Listen();
         }
         catch (Exception ex)
@@ -110,39 +112,37 @@ internal sealed class Live(Request start, Action<string, string?, JsonObject> pu
         while (interrupts.Reader.TryRead(out var pending)) pending.Reply(error: new Fault("stale_session"));
         ReportOutput(meter.Reset());
         try { audio.Dispose(); } catch { }
-        if (warm != null)
+        bool stopped = true;
+        if (worker != null)
         {
-            try
-            {
-                var rt = await warm.WaitAsync(TimeSpan.FromSeconds(6));
-                await rt.DisposeAsync();
-            }
-            catch (Exception) { }
+            try { await worker.DisposeAsync(); } catch { stopped = false; }
         }
         try { stt?.Dispose(); } catch { }
         try { vad?.Dispose(); } catch { }
-        stt = null; vad = null; warm = null;
-        released = true;
+        stt = null; vad = null; worker = null; conversation = null;
+        released = stopped;
     }
 
     private async Task Listen()
     {
+        long inputNumber = 0;
         byte[] mic = new byte[FrameBytes];
         float[] samples = new float[FrameSamples];
         while (true)
         {
             stop.Token.ThrowIfCancellationRequested();
-            string? final = await Capture(mic, samples);
+            string segment = $"user:{++inputNumber}";
+            string? final = await Capture(mic, samples, segment);
             if (closed) return;
             if (final == null) continue;
-            Event("caption.changed", new() { ["segmentId"] = "user:input", ["text"] = final, ["final"] = true });
+            Event("caption.changed", new() { ["segmentId"] = segment, ["text"] = final, ["final"] = true });
             await Turn(final);
             if (closed) return;
         }
     }
 
     // 采集到端点为止；返回最终文本，空则返回 null。
-    private async Task<string?> Capture(byte[] mic, float[] samples)
+    private async Task<string?> Capture(byte[] mic, float[] samples, string segment)
     {
         long levelAt = 0, partialAt = 0, lastInput = Environment.TickCount64;
         string partial = "";
@@ -183,7 +183,7 @@ internal sealed class Live(Request start, Action<string, string?, JsonObject> pu
                 if (text.Length > 0 && text != partial)
                 {
                     partial = text;
-                    Event("caption.changed", new() { ["segmentId"] = "user:input", ["text"] = text, ["final"] = false });
+                    Event("caption.changed", new() { ["segmentId"] = segment, ["text"] = text, ["final"] = false });
                 }
             }
             if (!vad.TakeEnded()) continue;
@@ -193,7 +193,7 @@ internal sealed class Live(Request start, Action<string, string?, JsonObject> pu
         }
     }
 
-    private async Task Turn(string text)
+    private async Task Turn(string text, bool welcome = false)
     {
         audio.PauseInput(true);
         using var turnCts = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
@@ -201,28 +201,22 @@ internal sealed class Live(Request start, Action<string, string?, JsonObject> pu
         var token = turnCts.Token;
         string spoken = "";
         string segment = "";
-        string? run = null;
         var splitter = new SentenceSplitter();
-        Speech? speech = null;
+
         var interrupted = new TaskCompletionSource<Request>(TaskCreationOptions.RunContinuationsAsynchronously);
         try
         {
-            LlmRuntime rt;
-            try { rt = await warm!.WaitAsync(TimeSpan.FromSeconds(WarmTimeoutSeconds), token); }
-            catch (TimeoutException) { throw new Fault("timeout"); }
-            catch (OperationCanceledException) { throw; }
-            catch (Exception) { throw new Fault("internal_error"); }
-
-            string current = run = await rt.StartTurnAsync(text, token);
+            await using var first = welcome ? null : new Tts.FirstConnection(token);
+            string current = (welcome ? "welcome-" : "") + Guid.NewGuid().ToString("N");
             runId = current;
             segment = "assistant:" + current;
             State("thinking");
 
-            speech = new Speech(audio, meter, settings.Rate, () =>
+            var speech = new Speech(audio, meter, settings.Rate, () =>
             {
                 if (!speaking) { speaking = true; State("speaking"); }
             }, ReportOutput);
-            var speechTask = speech.Run(token);
+            var speechTask = speech.Run(token, first);
             var watcher = Task.Run(async () =>
             {
                 try
@@ -236,7 +230,6 @@ internal sealed class Live(Request start, Action<string, string?, JsonObject> pu
                         }
                         interrupted.TrySetResult(r);
                         turnCts.Cancel();
-                        _ = rt.CancelAsync(current, CancellationToken.None);
                         return;
                     }
                 }
@@ -249,42 +242,42 @@ internal sealed class Live(Request start, Action<string, string?, JsonObject> pu
                 Event("caption.changed", new() { ["segmentId"] = segment, ["text"] = spoken, ["final"] = false });
             }
 
+            void Append(string delta)
+            {
+                spoken += delta;
+                foreach (var sentence in splitter.Push(delta)) OnSentence(sentence);
+            }
+
             try
             {
-                await rt.ReadAsync(current, delta =>
-                {
-                    spoken += delta;
-                    foreach (var sentence in splitter.Push(delta)) OnSentence(sentence);
-                }, token);
+                if (welcome) Append(text);
+                else await conversation!.ReplyAsync(text, Append, token);
                 if (splitter.Flush() is { Length: > 0 } rest) OnSentence(rest);
                 speech.Complete();
                 await speechTask;
             }
-            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+            catch (Fault fault) when ((welcome || speech.Started) && fault.Message is "network_error" or "timeout")
             {
-                // 打断或停止：丢弃待播与残余采集，直接收尾。
+                // A failed greeting must not prevent the user from speaking.
+            }
+            finally
+            {
+                // Never let an old producer or playback task write into a later turn.
+                watchCts.Cancel();
+                turnCts.Cancel();
                 speech.Abort();
+                try { await watcher; } catch (OperationCanceledException) { }
                 try { await speechTask; } catch (Exception) { }
             }
-            catch (Fault fault) when (speech.Started && fault.Message is "network_error" or "timeout")
-            {
-                // 已开始播报后合成失败：不重试，丢弃本轮剩余播报，收尾字幕并回 listening。
-                speech.Abort();
-                try { await speechTask; } catch (Exception) { }
-            }
-            watchCts.Cancel();
-            try { await watcher; } catch (Exception) { }
-        }
-        catch (Fault fault) when (fault.Message is not "cancelled")
-        {
-            throw;
         }
         finally
         {
             audio.Clear();
             ReportOutput(meter.Reset());
-            if (segment.Length > 0 && spoken.Length > 0)
+            if (segment.Length > 0 && spoken.Length > 0 && (!welcome || speaking))
                 Event("caption.changed", new() { ["segmentId"] = segment, ["text"] = spoken, ["final"] = true });
+            if (speaking && !stop.IsCancellationRequested) await Task.Delay(100);
             speaking = false;
             State("listening");
             runId = null;
@@ -315,7 +308,7 @@ internal sealed class Live(Request start, Action<string, string?, JsonObject> pu
             decoders.Writer.TryComplete();
         }
 
-        public async Task Run(CancellationToken token)
+        public async Task Run(CancellationToken token, Tts.FirstConnection? first)
         {
             var producer = Task.Run(async () =>
             {
@@ -325,8 +318,9 @@ internal sealed class Live(Request start, Action<string, string?, JsonObject> pu
                     {
                         token.ThrowIfCancellationRequested();
                         var decoder = new Mp3Decoder();
-                        await decoders.Writer.WriteAsync(decoder, token);
-                        try { await Tts.SynthesizeAsync(sentence, rate, decoder, token); }
+                        try { await decoders.Writer.WriteAsync(decoder, token); }
+                        catch { decoder.Dispose(); throw; }
+                        try { await Tts.SynthesizeAsync(sentence, rate, decoder, token, first); }
                         catch (Exception)
                         {
                             decoder.Abort();
@@ -363,7 +357,9 @@ internal sealed class Live(Request start, Action<string, string?, JsonObject> pu
             }
             finally
             {
+                decoders.Writer.TryComplete();
                 try { await producer; } catch (Exception) { }
+                while (decoders.Reader.TryRead(out var leftover)) leftover.Dispose();
             }
             if (!token.IsCancellationRequested) await Drain(token);
         }
@@ -371,11 +367,14 @@ internal sealed class Live(Request start, Action<string, string?, JsonObject> pu
         private async Task Drain(CancellationToken token)
         {
             long idleSince = Environment.TickCount64;
-            while (audio.Remaining > 0)
+            uint previous = audio.Remaining;
+            while (audio.Remaining is uint remaining && remaining > 0)
             {
                 token.ThrowIfCancellationRequested();
                 onLevel(meter.Poll(audio.Remaining, Environment.TickCount64));
-                if (Environment.TickCount64 - idleSince > 30000) break;
+                if (remaining < previous) idleSince = Environment.TickCount64;
+                previous = remaining;
+                if (Environment.TickCount64 - idleSince > 30000) throw new Fault("device_unavailable");
                 await Task.Delay(15, token);
             }
             onLevel(meter.Reset());

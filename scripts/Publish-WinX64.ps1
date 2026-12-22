@@ -1,9 +1,18 @@
 #requires -Version 5.1
-[CmdletBinding()]
-param([string]$PackageCache = $env:NUGET_PACKAGES)
+[CmdletBinding(DefaultParameterSetName='Review')]
+param(
+    [Parameter(ParameterSetName='Review')][string]$PackageCache = $env:NUGET_PACKAGES,
+    [Parameter(ParameterSetName='Current', Mandatory)][switch]$Current,
+    [Parameter(ParameterSetName='Current')][switch]$PlanOnly
+)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 if ($env:OS -ne 'Windows_NT' -or ![Environment]::Is64BitProcess) { throw 'Use x64 Windows PowerShell' }
+# The pinned portable review package is intentionally separate from current releases.
+if ($Current) {
+    & "$PSScriptRoot/publish.ps1" -Platform win-x64 -Project all -PlanOnly:$PlanOnly
+    return
+}
 $repo = Split-Path $PSScriptRoot
 $pack = Get-Item -LiteralPath "$PSScriptRoot/Pack-WinX64.ps1"
 . (Join-Path $PSScriptRoot 'sha256.ps1')

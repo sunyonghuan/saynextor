@@ -3,7 +3,7 @@
 
 用法: python protocol_check.py <local.provider.exe>
 阶段: 握手 → describe/configure → session.start 参数校验 → session.start(sdl dummy) →
-      interrupt 校验 → session.stop → shutdown，并核对没有残留 madorin-cli 子进程。
+      interrupt 校验 → session.stop → shutdown，并核对直接启动 DeepSeek Worker，结束后无残留。
 退出码 0 通过 / 1 失败。
 """
 import json
@@ -96,15 +96,15 @@ class Host:
                     and (session is None or f.get("sessionId") == session)]
 
 
-def cli_pids():
+def worker_pids():
     if sys.platform != "win32":
         return set()
-    out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq madorin-cli.exe", "/FO", "CSV", "/NH"],
+    out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq madorin-provider-deepseek.exe", "/FO", "CSV", "/NH"],
                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode("gbk", "replace")
     pids = set()
     for line in out.splitlines():
         parts = [p.strip('"') for p in line.split('","')]
-        if len(parts) > 1 and parts[0].lower() == "madorin-cli.exe":
+        if len(parts) > 1 and parts[0].lower() == "madorin-provider-deepseek.exe":
             pids.add(parts[1])
     return pids
 
@@ -117,7 +117,7 @@ def main():
     if not os.path.isfile(exe):
         print("SKIP missing exe:", exe)
         return 0
-    before = cli_pids()
+    before = worker_pids()
     host = Host(exe)
     try:
         hello = host.wait(lambda f: f["kind"] == "command" and f["name"] == "plugin.hello")
@@ -166,6 +166,8 @@ def main():
         started = start["kind"] == "result" and start["payload"].get("state") == "listening"
         check(started, "session.start -> listening", json.dumps(start["payload"], ensure_ascii=False))
         if started:
+            if sys.platform == "win32":
+                check(len(worker_pids() - before) == 1, "one DeepSeek worker during listening")
             # 半双工：未说话前只有 audio.level，不应有字幕。
             time.sleep(2.5)
             check(len(host.events("caption.changed", sid)) == 0, "no caption before any speech")
@@ -195,8 +197,8 @@ def main():
             check(False, "plugin did not exit")
             host.proc.kill()
         time.sleep(1.0)
-        leftover = cli_pids() - before
-        check(not leftover, "no leftover madorin-cli", ",".join(sorted(leftover)))
+        leftover = worker_pids() - before
+        check(not leftover, "no leftover DeepSeek worker", ",".join(sorted(leftover)))
         check(host.error is None, "no protocol read error", host.error or "")
     except Exception as e:  # noqa: BLE001
         check(False, "probe aborted", str(e))

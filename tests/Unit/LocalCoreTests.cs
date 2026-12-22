@@ -10,11 +10,51 @@ internal static class LocalCoreTests
     {
         Settings();
         Splitter();
+        AudioFormat();
+        DecodeTone().GetAwaiter().GetResult();
         Resampler();
         Meter();
         Models();
         Token();
-        Console.WriteLine("6 local core groups passed");
+        Console.WriteLine("8 local core groups passed");
+    }
+
+    // Synthetic 1 kHz, 240 ms, MPEG-2 mono at 48 kbps without Xing (12 frames including padding).
+    private static async Task DecodeTone()
+    {
+        var data = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "tone-24k.mp3"));
+        using var decoder = new Mp3Decoder();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var samples = new List<short>();
+        foreach (var part in data.Chunk(97))
+        {
+            decoder.Feed(part);
+            await Task.Yield();
+        }
+        decoder.Finish();
+        await foreach (var chunk in decoder.ReadAllAsync(timeout.Token)) samples.AddRange(chunk);
+        Check(samples.Count == 12 * 576, $"decoded sample count {samples.Count}");
+        // Ignore encoder delay and padding. Measure energy in the expected frequency bin.
+        double sin = 0, cos = 0, energy = 0;
+        const int length = 3600;
+        for (int i = 0; i < length; i++)
+        {
+            double v = samples[1800 + i], phase = 2 * Math.PI * i / 24;
+            sin += v * Math.Sin(phase);
+            cos += v * Math.Cos(phase);
+            energy += v * v;
+        }
+        Check(Math.Sqrt(energy / length) is > 2200 and < 3300, "decoded tone amplitude");
+        Check(2 * (sin * sin + cos * cos) / (length * energy) > 0.99, "decoded tone purity");
+    }
+
+    private static void AudioFormat()
+    {
+        Check(Audio.MatchesPcm(Mp3Decoder.Rate, 24000, 0x8010, 1), "24 kHz mono S16LE output");
+        Check(Audio.MatchesPcm(16000, 16000, 0x8010, 1), "16 kHz mono S16LE input");
+        Check(!Audio.MatchesPcm(24000, 24000, 0x8120, 1), "reject Float32 for PCM16 queue");
+        Check(!Audio.MatchesPcm(24000, 48000, 0x8010, 1), "reject changed sample rate");
+        Check(!Audio.MatchesPcm(24000, 24000, 0x8010, 2), "reject stereo");
     }
 
     private static void Check(bool ok, string message)
@@ -40,12 +80,12 @@ internal static class LocalCoreTests
         Check(defaults.TtsRate == 0, "default tts rate");
         Check(defaults.Instructions == Netor.Saynextor.Providers.Local.Settings.FallbackInstructions, "fallback instructions");
         Check(defaults.WelcomeText == "", "default welcome");
-        Check(defaults.RuntimeProtocol == "DeepSeek", "deepseek maps to Runtime protocol");
+        Check(defaults.WorkerProtocol == "DeepSeek", "deepseek maps to Worker protocol");
         Check(defaults.Rate == "+0%", "default rate text");
 
         var openai = Netor.Saynextor.Providers.Local.Settings.Parse(Config(("llmProtocol", "openai")));
         Check(openai.BaseUrl == "https://api.openai.com/v1", "openai default base url");
-        Check(openai.RuntimeProtocol == "OpenAI", "openai maps to Runtime protocol");
+        Check(openai.WorkerProtocol == "OpenAI", "openai maps to Worker protocol");
 
         var custom = Netor.Saynextor.Providers.Local.Settings.Parse(Config(
             ("llmProtocol", "openai"), ("llmBaseUrl", "http://127.0.0.1:11434/v1"), ("llmModel", "qwen3"),

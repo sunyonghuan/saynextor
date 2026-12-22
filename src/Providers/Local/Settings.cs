@@ -16,7 +16,7 @@ internal sealed record Settings(
     public const string DefaultSttModel =
         "sherpa-onnx-x-asr-480ms-streaming-zipformer-transducer-zh-en-punct-int8-2026-06-05";
 
-    // 宿主共享提示词为空时，保证 Runtime 的 Agent.SystemPrompt 非空。
+    // 宿主共享提示词为空时，使用适合语音播报的系统提示。
     public const string FallbackInstructions =
         "你叫小未来，是 Saynextor 桌面语音助理。回答要适合朗读：口语、简短，每次两三句；不要 Markdown、列表符号、代码块、表情符号。";
 
@@ -35,7 +35,7 @@ internal sealed record Settings(
         return new Settings(protocol, baseUrl, apiKey, model, sttModel, ttsRate, instructions, welcome);
     }
 
-    public string RuntimeProtocol => Protocol == "openai" ? "OpenAI" : "DeepSeek";
+    public string WorkerProtocol => Protocol == "openai" ? "OpenAI" : "DeepSeek";
     public string Rate => TtsRate == 0 ? "+0%" : TtsRate > 0 ? $"+{TtsRate}%" : $"{TtsRate}%";
 }
 

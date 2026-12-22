@@ -176,10 +176,11 @@ public sealed class McpReloadCoordinator : IAsyncDisposable
                 // Keep the actual running config on fallback, so a later Apply retries the edit.
                 var running = _running.GetValueOrDefault(id);
                 var admitted = ActiveServers.GetValueOrDefault(id);
-                bool reusable = admitted is not null && !admitted.FromCache && running?.Lifetime == entry.Lifetime;
+                bool reusable = admitted is not null && !admitted.FromCache && running?.Lifetime == entry.Lifetime &&
+                    (entry.Config is null || running.Config is not null && SameConfig(running.Config, entry.Config));
                 // Startup cache: advertise the last known catalog immediately, before any network I/O.
                 // The background refresh (ScheduleRefresh) then connects for real and swaps the handle.
-                if (!reusable && admitted is not { FromCache: true } && TryFromCache(id) is { } seeded)
+                if (admitted is null && entry.Config is not null && TryFromCache(id) is { } seeded)
                 {
                     prepared.Add(id, seeded);
                     servers.Add(id, seeded);
@@ -209,7 +210,7 @@ public sealed class McpReloadCoordinator : IAsyncDisposable
                             await Retire(id, failed).ConfigureAwait(false);
                         // Keep the previous (cached) handle if it is still admitted, so a transient
                         // connection failure does not make the tools vanish; ScheduleRefresh retries.
-                        if (admitted is { FromCache: true }) { servers.Add(id, admitted); configs.Add(id, running!); }
+                        if (admitted is not null) { servers.Add(id, admitted); configs.Add(id, running!); }
                     }
                 }
                 if (reusable)
@@ -246,16 +247,19 @@ public sealed class McpReloadCoordinator : IAsyncDisposable
                     // the Host already has this exact list, so no new revision is needed.
                     lock (_loadGate)
                     {
-                        foreach (var (id, server) in previous.Servers)
-                            if (servers.GetValueOrDefault(id) != server) server.Router.StopAccepting();
-                        _running = new Dictionary<string, DesiredServer>(configs, StringComparer.Ordinal);
-                        var same = new Generation(Active.Revision, Active.Catalog, servers.ToFrozenDictionary(StringComparer.Ordinal));
-                        Volatile.Write(ref _state, new State(same, same.Servers));
+                        // Recheck admission after comparing snapshots: disable can race discovery.
+                        if (!PruneRevoked())
+                        {
+                            foreach (var (id, server) in previous.Servers)
+                                if (servers.GetValueOrDefault(id) != server) server.Router.StopAccepting();
+                            _running = new Dictionary<string, DesiredServer>(configs, StringComparer.Ordinal);
+                            var same = new Generation(Active.Revision, Active.Catalog, servers.ToFrozenDictionary(StringComparer.Ordinal));
+                            Volatile.Write(ref _state, new State(same, same.Servers));
+                            // Transfer ownership even without a new ACK. Finally retires only superseded handles.
+                            committed = true;
+                            return true;
+                        }
                     }
-                    foreach (var (id, server) in previous.Servers)
-                        if (servers.GetValueOrDefault(id) != server) cleanup.Add(Retire(id, server));
-                    await Task.WhenAll(cleanup).ConfigureAwait(false);
-                    return true;
                 }
                 first = false;
                 long revision = checked(++_revision);
@@ -348,8 +352,14 @@ public sealed class McpReloadCoordinator : IAsyncDisposable
         {
             try
             {
-                await Task.Delay(500).ConfigureAwait(false);
-                if (!_stopping) await ApplyAsync(_shutdown.Token).ConfigureAwait(false);
+                var token = _shutdown.Token;
+                int delay = 500;
+                while (!_stopping && ActiveServers.Values.Any(h => h.FromCache))
+                {
+                    await Task.Delay(delay, token).ConfigureAwait(false);
+                    await ApplyAsync(token).ConfigureAwait(false);
+                    delay = Math.Min(30000, delay * 2);
+                }
             }
             catch (Exception) { /* The next config change or reload retries. */ }
             finally { Interlocked.Exchange(ref _refreshing, 0); }
@@ -361,7 +371,7 @@ public sealed class McpReloadCoordinator : IAsyncDisposable
         if (left.Items.Count != right.Items.Count) return false;
         var a = left.Items.OrderBy(i => i.Name, StringComparer.Ordinal).ToArray();
         var b = right.Items.OrderBy(i => i.Name, StringComparer.Ordinal).ToArray();
-        return a.Zip(b).All(pair => pair.First.Description == pair.Second.Description &&
+        return a.Zip(b).All(pair => pair.First.Name == pair.Second.Name && pair.First.Description == pair.Second.Description &&
             JsonNode.DeepEquals(pair.First.InputSchema, pair.Second.InputSchema));
     }
 
@@ -369,6 +379,7 @@ public sealed class McpReloadCoordinator : IAsyncDisposable
         left.Version == right.Version && left.Id == right.Id && left.Enabled == right.Enabled &&
         left.DisplayName == right.DisplayName && left.Transport == right.Transport &&
         left.Command == right.Command && left.WorkingDirectory == right.WorkingDirectory &&
+        left.Url == right.Url && left.Authorization == right.Authorization &&
         left.Arguments.SequenceEqual(right.Arguments, StringComparer.Ordinal) &&
         left.Environment.Count == right.Environment.Count &&
         left.Environment.All(pair => right.Environment.TryGetValue(pair.Key, out var value) && value == pair.Value);

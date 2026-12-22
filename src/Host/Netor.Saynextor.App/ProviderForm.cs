@@ -97,6 +97,9 @@ internal sealed partial class MainWindow
                 if (!_closing && generation == _generation && Prefs.ProviderId == id) Navigate(1);
             });
         });
+        var headerHost = new Grid();
+        headerHost.Children.Add(choice);
+        Control header = headerHost;
         var form = Stack();
         var fieldPanel = Stack();
         fieldPanel.IsVisible = false;
@@ -170,7 +173,10 @@ internal sealed partial class MainWindow
             var values = new Dictionary<string, Func<string>>();
             var secrets = new HashSet<string>();
             var rows = new List<Control>();
+            Control? inlineField = null;
+            string? inlineLabel = null;
             var extrasPanel = new List<Control>();
+            Action? afterMount = null;
             if (persistKey && selected.Id == "moss")
             {
                 var endpoint = new TextBox { Text = "wss://api.mosi.cn/v1/realtime", IsReadOnly = true };
@@ -532,8 +538,8 @@ internal sealed partial class MainWindow
                     refreshModels = IconAction("M12 3 V15 M6 10 L12 16 L18 10 M4 20 H20", "刷新模型目录", LoadModels);
                     refreshModels.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right;
                     box.DetachedFromVisualTree += (_, _) => loadingModels?.Cancel();
-                    // 进页拉取一次（契约：仅进页或显式刷新）。
-                    form.Loaded += (_, _) => { if (Current() && catalog.Count == 0) LoadModels(); };
+                    // 进页拉取一次（契约：仅进页或显式刷新）；Describe 完成后再触发，避免 busy 拒绝。
+                    if (catalog.Count == 0) afterMount = LoadModels;
                     rows.Add(FieldRow(label, Columns("*,36", box, refreshModels)));
                     continue;
                 }
@@ -566,8 +572,18 @@ internal sealed partial class MainWindow
                     box.Text = value;
                     values[key] = () => box.Text ?? "";
                     field = box;
+                    if (!secret && spec["x-placeholder"] is JsonValue schemaHint &&
+                        schemaHint.TryGetValue<string>(out var schemaPlaceholder))
+                        box.PlaceholderText = schemaPlaceholder;
                 }
                 AutomationProperties.SetName(field, label);
+                if (spec["x-inline"]?.GetValue<string>() == "provider")
+                {
+                    // 与“供应商”同一行的字段（如协议）：不进字段列表。
+                    inlineField = field;
+                    inlineLabel = label;
+                    continue;
+                }
                 if (secret && field is TextBox editor)
                 {
                     const string eye = "M2 12 Q12 -2 22 12 Q12 26 2 12 Z M9 12 A3 3 0 1 0 15 12 A3 3 0 1 0 9 12";
@@ -607,6 +623,19 @@ internal sealed partial class MainWindow
                     }
                 }
                 else (shared ? sharedRows : rows).Add(FieldRow(shared ? key == "instructions" ? "系统提示词" : "欢迎语" : label, field));
+            }
+            // 供应商与同行字段（如协议）共用一行：供应商下拉占剩余宽度，同行字段固定宽度。
+            if (inlineField != null)
+            {
+                inlineField.MinWidth = 0;
+                inlineField.Width = 140;
+                headerHost.ColumnDefinitions = new ColumnDefinitions("*,Auto,140");
+                var spacer = Copy(inlineLabel ?? "");
+                spacer.Margin = new Avalonia.Thickness(8, 0, 8, 0);
+                Grid.SetColumn(spacer, 1);
+                Grid.SetColumn(inlineField, 2);
+                headerHost.Children.Add(spacer);
+                headerHost.Children.Add(inlineField);
             }
             var initial = values.ToDictionary(pair => pair.Key, pair => pair.Value());
             _rememberForm = () =>
@@ -714,6 +743,8 @@ internal sealed partial class MainWindow
             // 底部两枚按钮的上边距按反馈调到 -16。
             actions.Margin = new Avalonia.Thickness(0, -16, 0, 0);
             form.Children.Add(actions);
+            if (afterMount != null)
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (Current()) afterMount(); });
         });
         load.Click += async (_, _) => await Describe();
         load.IsVisible = false;
@@ -722,7 +753,7 @@ internal sealed partial class MainWindow
             form.Loaded += async (_, _) => { if (!fieldPanel.IsVisible) await Describe(); };
         }
         load.Margin = new Avalonia.Thickness(8, 0, 0, 0);
-        var inputs = Stack(Columns("98,*,Auto", Copy("供应商"), choice, load), fieldPanel);
+        var inputs = Stack(Columns("98,*,Auto", Copy("供应商"), header, load), fieldPanel);
         inputs.Margin = new Avalonia.Thickness(0, 8);
         // 去掉“语音服务”标题行：供应商下拉与字段直接作为页面内容，不再独占一行。
         return Stack(Card(inputs), form);

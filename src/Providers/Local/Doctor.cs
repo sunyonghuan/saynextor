@@ -1,11 +1,10 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Netor.Saynextor.Providers.Local.Online;
 using Netor.Saynextor.Providers.Local.Runtime;
 
 namespace Netor.Saynextor.Providers.Local;
 
-// 诊断：配置、令牌算法、模型目录、SDL2 与随包 madorin-cli 存在性与版本。
+// 诊断：配置、令牌算法、模型目录、SDL2 与随包 Worker IPC V3 握手。
 // 不打开音频设备、不启动 Runtime、不联网、不提交密钥。
 // 退出码沿用契约约定：0 通过 / 2 配置 / 3 依赖缺失或损坏 / 5 版本或算法不一致 / 6 超时。
 internal static class Doctor
@@ -37,14 +36,16 @@ internal static class Doctor
             stages.Add((JsonNode)Stage(stage, sdl ? "passed" : "failed", sdl ? null : "missing"));
             if (!sdl) throw new DoctorFailure(3);
             stage = "runtime";
-            code = await CheckRuntime(stages, stage, token);
+            await using (await WorkerClient.OpenAsync(settings, token)) { }
+            stages.Add((JsonNode)Stage(stage, "passed"));
+            code = 0;
         }
         catch (OperationCanceledException) { stages.Add((JsonNode)Stage(stage, "failed", "timeout")); code = 6; }
         catch (DoctorFailure failure) { code = failure.Code; }
         catch (Fault fault)
         {
             stages.Add((JsonNode)Stage(stage, "failed", fault.Message));
-            code = stage == "config" ? 2 : 3;
+            code = stage == "config" ? 2 : fault.Message switch { "timeout" => 6, "protocol_error" => 5, _ => 3 };
         }
         catch
         {
@@ -65,31 +66,4 @@ internal static class Doctor
     {
         ["name"] = name, ["status"] = status, ["reason"] = reason
     };
-
-    private static async Task<int> CheckRuntime(JsonArray stages, string stage, CancellationToken token)
-    {
-        var runtime = LlmRuntime.Locate();
-        if (runtime == null)
-        {
-            stages.Add((JsonNode)Stage(stage, "failed", "missing"));
-            return 3;
-        }
-        using var probe = Process.Start(new ProcessStartInfo(runtime, "version --json")
-        {
-            RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false
-        });
-        if (probe == null)
-        {
-            stages.Add((JsonNode)Stage(stage, "failed", "unavailable"));
-            return 3;
-        }
-        using var doc = JsonDocument.Parse(await probe.StandardOutput.ReadToEndAsync(token));
-        // madorin-cli version --json 输出 {success,data:{product,version,...}}；兼容根级 version。
-        var root = doc.RootElement;
-        if (root.TryGetProperty("data", out var data)) root = data;
-        string version = root.TryGetProperty("version", out var v) ? v.GetString() ?? "" : "";
-        bool ok = version.StartsWith(LlmRuntime.CliVersion, StringComparison.Ordinal);
-        stages.Add((JsonNode)Stage(stage, ok ? "passed" : "failed", ok ? null : "version"));
-        return ok ? 0 : 5;
-    }
 }

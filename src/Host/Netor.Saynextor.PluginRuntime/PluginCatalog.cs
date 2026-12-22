@@ -18,6 +18,16 @@ public sealed class PluginCatalog
     public string[] Roots { get; }
     public IEnumerable<Plugin> For(string role) => _plugins.Where(p => p.Role == role);
 
+    // Keep validated providers and live animations bound to their original entries.
+    // Diagnostics reflect the latest disk scan, including quarantined packages.
+    public PluginCatalog RescanTools()
+    {
+        var next = new PluginCatalog(Roots);
+        next._plugins.RemoveAll(p => p.Role != "tools");
+        next._plugins.AddRange(_plugins.Where(p => p.Role != "tools"));
+        return next;
+    }
+
     public PluginCatalog(params string[] roots)
     {
         Roots = roots;

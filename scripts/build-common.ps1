@@ -132,6 +132,45 @@ function Install-Sdl([string]$Rid, [string]$Destination) {
         [IO.Compression.ZipFileExtensions]::ExtractToFile($file,(Join-Path $Destination $lib),$true)
     } finally { $archive.Dispose() }
 }
+
+# All current audio backends load SDL2 from their own executable directory.
+function Uses-Sdl([string]$Id) {
+    return $Id -in 'app','aliyun','moss','local'
+}
+
+function Get-VoiceWorkers([string]$Rid) {
+    if ($Rid -notin 'win-x64','linux-x64','osx-arm64') { return }
+    $suffix = if ($Rid.StartsWith('win-')) { '.exe' } else { '' }
+    foreach ($slug in 'deepseek','openai') { "madorin-provider-$slug$suffix" }
+}
+
+function Get-VoiceWorkerFiles([string]$Rid) {
+    $workers = @(Get-VoiceWorkers $Rid)
+    if (!$workers.Count) { return }
+    $base = $env:SAYNEXTOR_WORKER_ROOT
+    if (!$base) { $base = "$repo/../Netor.Madorin.Ai.Runtime/releases/Madorin-Cli" }
+    $bin = "$base/$Rid/madorin-cli/bin"
+    $catalog = Get-Content -LiteralPath "$bin/providers.manifest.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($catalog.rid -cne $Rid -or $catalog.version -cne '0.1.148') {
+        throw "Expected Worker 0.1.148 for $Rid; got $($catalog.version) / $($catalog.rid). Check SAYNEXTOR_WORKER_ROOT."
+    }
+    foreach ($name in $workers) {
+        if ($name -cnotin $catalog.workers.fileName) { throw "Missing worker manifest entry: $name" }
+        $file = Get-Item -LiteralPath "$bin/$name" -ErrorAction Stop
+        if ($file.PSIsContainer -or !$file.Length) { throw "Invalid worker: $name" }
+        $file
+    }
+}
+
+function Install-VoiceWorkers([string]$Rid,[string]$Destination) {
+    $files = @(Get-VoiceWorkerFiles $Rid)
+    if (!$files.Count) { return }
+    [void][IO.Directory]::CreateDirectory("$Destination/workers")
+    foreach ($file in $files) {
+        Copy-Item -LiteralPath $file.FullName -Destination "$Destination/workers/$($file.Name)" -Force
+    }
+}
+
 function Publish-Component([string]$Id,[string]$Rid,[string]$Output,[string]$Configuration,[string]$ReleaseVersion,[bool]$Native) {
     $dest = $Output
     $exe = if ($Rid.StartsWith('win-')) { 'Saynextor.exe' } else { 'Saynextor' }
@@ -159,7 +198,8 @@ function Publish-Component([string]$Id,[string]$Rid,[string]$Output,[string]$Con
     Write-Host "[$Configuration $Rid] $Id $ReleaseVersion -> $dest"
     Invoke-Sdk $options
     if (!(Test-Path -LiteralPath "$dest/$exe" -PathType Leaf)) { throw "Missing entry: $dest/$exe" }
-    if ($Id -in 'app','moss') { Install-Sdl $Rid $dest }
+    if ($Id -eq 'local') { Install-VoiceWorkers $Rid $dest }
+    if (Uses-Sdl $Id) { Install-Sdl $Rid $dest }
     if ($Id -ne 'app') {
         # The catalog reads one manifest above the RID, not the SDK's nested copy.
         if (Test-Path -LiteralPath "$dest/plugin.json") { Remove-Item -LiteralPath "$dest/plugin.json" }
@@ -201,6 +241,11 @@ function Copy-NativePackage([string]$Id,[string]$Rid,[string]$Raw,[string]$Bundl
         foreach ($name in 'en.phone','tokens.txt',"decoder-$model.onnx","encoder-$model.int8.onnx","joiner-$model.int8.onnx") {
             $required += "models/kws-model/$name"
         }
+    }
+    if ($Id -eq 'local') {
+        foreach ($name in (Get-VoiceWorkers $Rid)) { $required += "workers/$name" }
+    }
+    if ($Id -in 'app','local') {
         if ($win) { $required += @('onnxruntime.dll','sherpa-onnx-c-api.dll') }
         else {
             foreach ($lib in 'libonnxruntime','libsherpa-onnx-c-api') {
@@ -210,7 +255,7 @@ function Copy-NativePackage([string]$Id,[string]$Rid,[string]$Raw,[string]$Bundl
             }
         }
     }
-    if ($Id -in 'app','moss') {
+    if (Uses-Sdl $Id) {
         $sdl = if ($win) { 'SDL2.dll' } else { "libSDL2.$suffix" }
         $required += $sdl
     }

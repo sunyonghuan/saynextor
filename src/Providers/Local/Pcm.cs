@@ -87,7 +87,7 @@ internal sealed class Mp3Pcm : Stream
 }
 
 // 解码在独立任务中执行：NLayer 的 MpegFile 构造即会拉取流，因此不能在调用者线程上构造。
-// 输出块按 NLayer 帧长对齐（576 样本/帧，MPEG-2 24 kHz）；不对齐的块长会解出静音帧。
+// ReadSamples(float[]) counts samples, not bytes. Convert once to signed PCM16.
 internal sealed class Mp3Decoder : IDisposable
 {
     public const int Rate = 24000;
@@ -117,14 +117,15 @@ internal sealed class Mp3Decoder : IDisposable
         try
         {
             using var file = new MpegFile(input);
-            var buffer = new byte[ChunkSamples * 2];
+            if (file.SampleRate != Rate || file.Channels != 1) throw new InvalidDataException();
+            var buffer = new float[ChunkSamples];
             while (true)
             {
-                int count = file.ReadSamplesInt16(buffer, 0, ChunkSamples);
+                int count = file.ReadSamples(buffer, 0, buffer.Length);
                 if (count <= 0) break;
                 var chunk = new short[count];
                 for (int i = 0; i < count; i++)
-                    chunk[i] = (short)(buffer[i * 2] | (buffer[i * 2 + 1] << 8));
+                    chunk[i] = (short)Math.Clamp(MathF.Round(buffer[i] * 32768f), short.MinValue, short.MaxValue);
                 output.Writer.WriteAsync(chunk).AsTask().Wait();
             }
         }

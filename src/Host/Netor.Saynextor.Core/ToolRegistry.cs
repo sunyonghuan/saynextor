@@ -86,7 +86,15 @@ public sealed class ToolRegistry : IDisposable
             }
             await using (peer.ConfigureAwait(false))
             {
-                lock (gate) { if (ReferenceEquals(residents.GetValueOrDefault(s.Plugin.Id), s)) s.Peer = peer; }
+                // A first catalog may have arrived during Open, before IsReady could be true.
+                bool notify;
+                lock (gate)
+                {
+                    if (!ReferenceEquals(residents.GetValueOrDefault(s.Plugin.Id), s)) return;
+                    s.Peer = peer;
+                    notify = s.Revision > 0;
+                }
+                if (notify) Changed?.Invoke(s.Plugin.Id);
                 await peer.Exited.WaitAsync(s.Stop.Token).ConfigureAwait(false);
             }
         }

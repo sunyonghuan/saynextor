@@ -256,6 +256,51 @@ internal sealed partial class MainWindow
     }
 
     // Per-plugin tool counts from a short-lived handshake probe; null = unknown.
+    private bool _reloadingTools;
+    private int _toolProbeGeneration;
+
+    private async Task ReloadToolPluginsAsync()
+    {
+        if (_closing || _reloadingTools) return;
+        bool CanReload()
+        {
+            if (!Idle) Toast("请先挂断当前会话，再刷新工具插件", ToastKind.Info);
+            else if (_mcpLoading || _mcpWorking) Toast("请等待 MCP 操作完成后再刷新", ToastKind.Info);
+            else return true;
+            return false;
+        }
+        if (!CanReload()) return;
+        _reloadingTools = true;
+        try
+        {
+            Navigate(PageTools);
+            var next = await Task.Run(_catalog.RescanTools);
+            // A wake-up or navigation can occur while the disk scan is running.
+            if (_closing || _page != PageTools || !CanReload()) return;
+            foreach (var old in _catalog.For("tools"))
+                if (ToolRegistry.IsResident(old.Id)) _tools.Stop(old.Id);
+            _catalog = next;
+            _toolProbeGeneration++;
+            _toolCountPending.Clear();
+            _toolCounts.Clear();
+            _mcpLoaded = false;
+            RefreshMcpNavigation();
+            StartResidentTools();
+            var message = $"已扫描到 {next.For("tools").Count()} 个工具插件";
+            if (next.Issues.Count == 0) Toast(message, ToastKind.Success);
+            else Toast($"{message}，插件目录有 {next.Issues.Count} 项异常，详见设置", ToastKind.Info);
+        }
+        catch (Exception)
+        {
+            if (!_closing) Toast("刷新工具插件失败，请检查插件目录", ToastKind.Error);
+        }
+        finally
+        {
+            _reloadingTools = false;
+            if (!_closing && _page == PageTools) Navigate(PageTools);
+        }
+    }
+
     // Keeps the Tools page honest: no count is invented before the plugin reports.
     private readonly Dictionary<string, (int? Count, long At)> _toolCounts = new(StringComparer.Ordinal);
     private readonly HashSet<string> _toolCountPending = new(StringComparer.Ordinal);
@@ -264,6 +309,8 @@ internal sealed partial class MainWindow
     // 数值文本：探测中 … ；未知 ? ；成功为数字。语义由扳手图标承担，文字只给值。
     private string ToolCountHint(string id)
     {
+        if (ToolRegistry.IsResident(id) && Prefs.EnabledTools.Contains(id))
+            return _tools.IsReady(id) ? _tools.Count(id).ToString() : "?";
         if (_toolCountPending.Contains(id)) return "…";
         if (!_toolCounts.TryGetValue(id, out var entry)) return "?";
         return entry.Count is int n ? n.ToString() : "?";
@@ -271,6 +318,8 @@ internal sealed partial class MainWindow
 
     private string ToolCountTip(string id)
     {
+        if (ToolRegistry.IsResident(id) && Prefs.EnabledTools.Contains(id))
+            return _tools.IsReady(id) ? $"该插件提供 {_tools.Count(id)} 个工具" : "尚未收到常驻插件的工具列表";
         if (_toolCountPending.Contains(id)) return "正在获取工具数…";
         if (!_toolCounts.TryGetValue(id, out var entry)) return "工具数未知";
         return entry.Count is int n ? $"该插件提供 {n} 个工具" : "工具数未知";
@@ -279,10 +328,13 @@ internal sealed partial class MainWindow
     private void ProbeToolCounts(Plugin[] tools)
     {
         // Probing starts the plugin process; never during an active session.
-        if (_snapshot.State != "idle") return;
+        if (_reloadingTools || !Idle) return;
+        var generation = _toolProbeGeneration;
         long now = Environment.TickCount64;
         foreach (var p in tools)
         {
+            // Use the live resident catalog instead of spawning a second MCP process.
+            if (ToolRegistry.IsResident(p.Id) && Prefs.EnabledTools.Contains(p.Id)) continue;
             if (_toolCounts.TryGetValue(p.Id, out var cached) && now - cached.At < ToolCountFreshMs) continue;
             if (!_toolCountPending.Add(p.Id)) continue;
             var id = p.Id;
@@ -291,8 +343,8 @@ internal sealed partial class MainWindow
                 int? n = await ToolProbe.CountAsync(p, _window.Token);
                 Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                 {
+                    if (_closing || generation != _toolProbeGeneration) return;
                     _toolCountPending.Remove(id);
-                    if (_closing) return;
                     _toolCounts[id] = (n, Environment.TickCount64);
                     if (_page == PageTools) Navigate(PageTools);
                 });
@@ -334,7 +386,7 @@ internal sealed partial class MainWindow
         })).ToArray();
         return Stack(Copy("启用后，助理可以直接调用插件提供的工具。", 12, Muted), Heading("主程序内置"),
             Card(HoverRow(new Border { MinHeight = 58, Padding = new Thickness(6, 6), Child = Columns("*,60,28", StackDescription("挂断当前会话", "结束通话并释放麦克风"), Copy("默认提供"), hang) })),
-            Heading($"工具插件 · 已启用 {_catalog.For("tools").Count(p => Prefs.EnabledTools.Contains(p.Id))} / {rows.Length}"), rows.Length == 0 ? Card(Line("暂无插件", Copy("安装兼容工具插件后重启刷新。", 12, Muted))) : Card(rows));
+            Heading($"工具插件 · 已启用 {_catalog.For("tools").Count(p => Prefs.EnabledTools.Contains(p.Id))} / {rows.Length}"), rows.Length == 0 ? Card(Line("暂无插件", Copy("安装兼容工具插件后点击右上角刷新。", 12, Muted))) : Card(rows));
     }
 
     private Control AnimationPage()
@@ -446,7 +498,7 @@ internal sealed partial class MainWindow
             new Expander
             {
                 Header = Copy("外观与插件目录", 12, Muted), Background = Brushes.Transparent, BorderThickness = default, HorizontalAlignment = HorizontalAlignment.Stretch,
-                Content = Stack(reduce, Copy($"插件目录 · {_catalog.Rid} · 重启刷新"),
+                Content = Stack(reduce, Copy($"插件目录 · {_catalog.Rid} · 工具可在工具箱刷新，其他插件需重启"),
                     Copy(string.Join(Environment.NewLine, _catalog.Roots), 12, Muted),
                     Copy(string.Join(Environment.NewLine, _catalog.Issues), 12, Muted))
             });
