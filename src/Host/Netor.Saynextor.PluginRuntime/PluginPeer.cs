@@ -210,7 +210,8 @@ public sealed partial class PluginPeer : IAsyncDisposable
 
     public void CheckIdentity(JsonObject body, bool hello)
     {
-        if (body["id"]?.GetValue<string>() != Manifest.Id || body["version"]?.GetValue<string>() != Manifest.Version ||
+        // 插件都是本机组件，版本号只作信息展示，不参与身份校验；兼容性由 protocolMajor/protocolMinor 约束。
+        if (body["id"]?.GetValue<string>() != Manifest.Id ||
             body["protocolMajor"]?.GetValue<int>() != 1 || body["protocolMinor"]?.GetValue<int>() is not int minor || minor < 0 || (!hello && minor != advertisedMinor) ||
             body["capabilities"] is not JsonArray caps || caps.Any(c => string.IsNullOrEmpty(c?.GetValue<string>())) ||
             (hello ? body["role"]?.GetValue<string>() != Manifest.Role : !JsonNode.DeepEquals(caps, capabilities)))
