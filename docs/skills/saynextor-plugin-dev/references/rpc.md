@@ -15,7 +15,7 @@
 
 | kind | timeoutMs | seq | replyTo | 说明 |
 |---|---|---|---|---|
-| command | 必填 1..120000 | 禁止 | 禁止 | 至多一个终态 result/error |
+| command | 必填 1..86400000 | 禁止 | 禁止 | 至多一个终态 result/error |
 | event | 禁止 | 必填 ≥1 | 禁止 | 无应答 |
 | result | 禁止 | 禁止 | 必填=命令 id | name 原样返回 |
 | error | 禁止 | 禁止 | 必填=命令 id | payload 见 §7 |

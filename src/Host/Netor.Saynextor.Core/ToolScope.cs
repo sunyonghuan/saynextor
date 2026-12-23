@@ -314,7 +314,6 @@ internal sealed class ToolScope(string session, CancellationToken lifetime, Plug
             string owner = name.Split('.')[0];
             if (disabled.Contains(owner)) throw new RpcFault("tool_disabled");
             if (old != null) return old.Result;
-            if (calls.Count >= 4096) throw new RpcFault("busy");
             if (!confirmed.TryGetValue(name, out var item)) throw new RpcFault("tool_not_found");
             Task<JsonObject> result;
             if (name == "host.hangup")

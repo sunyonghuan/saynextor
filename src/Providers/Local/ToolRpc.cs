@@ -71,7 +71,7 @@ internal sealed partial class Program
         var pending = new PendingTool(sid, payload.Need("callId"), timeout);
         lock (queued)
         {
-            if (queued.Count + sentTools.Count >= 32 || ct.IsCancellationRequested) throw new Fault("busy");
+            if (ct.IsCancellationRequested) throw new Fault("busy");
             queued.Add(frame, pending);
             Emit(frame);
         }

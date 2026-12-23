@@ -3,7 +3,10 @@ namespace Netor.Saynextor.Providers.Local.Runtime;
 // A voice session owns this history. Commit only whole turns; no retry after tool side effects.
 internal sealed class Conversation(WorkerClient worker, Settings settings, HostTools tools)
 {
-    private const int MaxTurns = 16, MaxHistoryBytes = 65536, MaxToolCalls = 32;
+    // 长任务可能往返成百上千次工具调用，单轮调用数不设上限，只按 callId 去重。
+    // 历史超过 500 KB 先压缩最老轮次的超长工具结果，超过 600 KB 才丢弃最老轮次。
+    private const int CompactBytes = 500 * 1024, MaxHistoryBytes = 600 * 1024;
+    private static readonly int[] ShrinkLimits = [4096, 1024, 256];
     private readonly Queue<(JsonArray Messages, int Bytes)> history = new();
     private int historyBytes;
 
@@ -48,7 +51,7 @@ internal sealed class Conversation(WorkerClient worker, Settings settings, HostT
                         break;
                     case "tool_call_complete":
                         string callId = e.Need("callId");
-                        if (!callIds.Add(callId) || callIds.Count > MaxToolCalls) throw new Fault("protocol_error");
+                        if (!callIds.Add(callId)) throw new Fault("protocol_error");
                         JsonObject args;
                         try { args = Parse(Encoding.UTF8.GetBytes(e.Need("argumentsJson"))); }
                         catch (Exception) { throw new Fault("protocol_error"); }
@@ -59,7 +62,6 @@ internal sealed class Conversation(WorkerClient worker, Settings settings, HostT
                         });
                         break;
                 }
-                if (text.Length + reasoning.Length > 262144) throw new Fault("frame_too_large");
             }, token);
             token.ThrowIfCancellationRequested();
             var assistant = Message("assistant");
@@ -84,12 +86,64 @@ internal sealed class Conversation(WorkerClient worker, Settings settings, HostT
             if (blocks[0]?["type"]?.GetValue<string>() == "reasoning") blocks.RemoveAt(0);
         }
         int bytes = Encoding.UTF8.GetByteCount(turn.ToJsonString());
-        while (history.Count > 0 && (history.Count >= MaxTurns || historyBytes + bytes > MaxHistoryBytes))
+        if (bytes > MaxHistoryBytes)
+        {
+            foreach (int limit in ShrinkLimits)
+            {
+                if (Shrink(turn, limit) == 0) break;
+                bytes = Encoding.UTF8.GetByteCount(turn.ToJsonString());
+                if (bytes <= MaxHistoryBytes) break;
+            }
+        }
+        while (history.Count > 0 && historyBytes + bytes > MaxHistoryBytes)
             historyBytes -= history.Dequeue().Bytes;
         if (bytes <= MaxHistoryBytes)
         {
             history.Enqueue((turn, bytes));
             historyBytes += bytes;
         }
+        Compact();
+    }
+
+    // 超过 500 KB：逐轮压缩最老轮次的超长工具结果（4096→1024→256 字符），压不动才丢弃该轮。
+    private void Compact()
+    {
+        while (historyBytes > CompactBytes && history.Count > 0)
+        {
+            var oldest = history.Peek();
+            bool shrunk = false;
+            foreach (int limit in ShrinkLimits)
+            {
+                if (Shrink(oldest.Messages, limit) == 0) continue;
+                int bytes = Encoding.UTF8.GetByteCount(oldest.Messages.ToJsonString());
+                historyBytes += bytes - oldest.Bytes;
+                history.Dequeue();
+                history.Enqueue((oldest.Messages, bytes));
+                shrunk = true;
+                break;
+            }
+            if (!shrunk) historyBytes -= history.Dequeue().Bytes;
+        }
+    }
+
+    private static int Shrink(JsonArray messages, int limit)
+    {
+        int changed = 0;
+        foreach (var message in messages)
+        {
+            if (message?["content"] is not JsonArray blocks) continue;
+            foreach (var block in blocks)
+            {
+                if (block?["type"]?.GetValue<string>() != "tool_result" || block["content"] is not JsonArray parts) continue;
+                foreach (var part in parts)
+                {
+                    if (part?["type"]?.GetValue<string>() != "text" || part["text"]?.GetValue<string>() is not { } text
+                        || text.Length <= limit) continue;
+                    part["text"] = text[..limit] + $"…(已压缩，原长 {text.Length} 字符)";
+                    changed++;
+                }
+            }
+        }
+        return changed;
     }
 }

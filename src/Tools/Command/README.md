@@ -10,7 +10,7 @@
 |---|---|---|---|
 | `script` | string（必填） | — | 命令文本，1 到 8192 字符。多行按顺序在同一 Shell 进程内执行 |
 | `workingDirectory` | string | 插件进程当前目录 | 初始工作目录；不存在时 `invalid_argument` |
-| `timeoutMs` | integer | 20000 | 1000 到 30000。宿主给 `tool.invoke` 的预算上限也是 30000，更大的值没有意义 |
+| `timeoutMs` | integer | 20000 | 1000 到 86400000（24 小时） |
 | `stdin` | string | 空 | 写入子进程标准输入的文本，最多 1,000,000 字符 |
 
 返回 `value`：

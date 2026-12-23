@@ -80,7 +80,7 @@ internal sealed partial class Program
         bool hasTimeout = f.ContainsKey("timeoutMs"), hasSeq = f.ContainsKey("seq"), hasReply = f.ContainsKey("replyTo");
         if (hasTimeout != (kind == "command") || hasSeq != (kind == "event") || hasReply != (kind is "result" or "error"))
             throw new InvalidDataException();
-        if (kind == "command" && (f["timeoutMs"]!.GetValue<int>() is < 1 or > 120000))
+        if (kind == "command" && (f["timeoutMs"]!.GetValue<int>() is < 1))
             throw new InvalidDataException();
         // Every inbound frame comes from the host, so its id and replyTo are always h:<n>.
         // (p:<n> is our own prefix and must never appear on an inbound frame.)

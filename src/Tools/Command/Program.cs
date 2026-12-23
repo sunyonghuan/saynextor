@@ -76,7 +76,7 @@ internal sealed partial class Program
         bool hasTimeout = f.ContainsKey("timeoutMs"), hasSeq = f.ContainsKey("seq"), hasReply = f.ContainsKey("replyTo");
         if (hasTimeout != (kind == "command") || hasSeq != (kind == "event") || hasReply != (kind is "result" or "error"))
             throw new InvalidDataException();
-        if (kind == "command" && f["timeoutMs"]!.GetValue<int>() is < 1 or > 120000)
+        if (kind == "command" && f["timeoutMs"]!.GetValue<int>() is < 1)
             throw new InvalidDataException();
         if (id.Length < 3 || id[0] != 'h' || id[1] != ':' || !long.TryParse(id.AsSpan(2), out long seq) || seq < 1 ||
             id != $"h:{seq}") throw new InvalidDataException();
@@ -181,7 +181,7 @@ internal sealed partial class Program
             ["description"] = "在宿主进程中执行一条 Shell 命令并返回结果，不做任何权限或目录限制。" +
                 "script 是要执行的命令文本，多行按顺序在同一 Shell 进程内执行，使用当前平台 Shell 语法，含空格的路径要加引号。" +
                 "workingDirectory 可选，缺省为插件进程当前目录；不存在时返回 invalid_argument。" +
-                "timeoutMs 可选，1000 到 30000，缺省 20000；超时后结束整棵进程树并返回 exitCode -1 与 timedOut true。" +
+                "timeoutMs 可选，1000 到 86400000，缺省 20000；超时后结束整棵进程树并返回 exitCode -1 与 timedOut true。" +
                 "stdin 可选，写入子进程标准输入的文本。" +
                 "输出编码自动识别：严格 UTF-8 优先，否则按系统 ANSI 代码页（中文 Windows 为 GBK）解码，统一以 UTF-8 返回；stdoutEncoding/stderrEncoding 标明实际编码。" +
                 "返回 {exitCode, stdout, stderr, stdoutEncoding, stderrEncoding, stdoutTruncated, stderrTruncated, timedOut, shell}；" +
@@ -193,7 +193,7 @@ internal sealed partial class Program
                 {
                     ["script"] = new JsonObject { ["type"] = "string", ["description"] = "要执行的命令文本，1 到 8192 字符，多行按顺序执行" },
                     ["workingDirectory"] = new JsonObject { ["type"] = "string", ["description"] = "初始工作目录，缺省为插件进程当前目录" },
-                    ["timeoutMs"] = new JsonObject { ["type"] = "integer", ["description"] = "执行上限毫秒数，1000 到 30000，缺省 20000" },
+                    ["timeoutMs"] = new JsonObject { ["type"] = "integer", ["description"] = "执行上限毫秒数，1000 到 86400000，缺省 20000" },
                     ["stdin"] = new JsonObject { ["type"] = "string", ["description"] = "写入子进程标准输入的文本" }
                 },
                 ["required"] = new JsonArray("script"),
@@ -252,7 +252,7 @@ internal sealed partial class Program
         int timeoutMs = 20_000;
         if (args["timeoutMs"] is { } t)
         {
-            if (t is not JsonValue tv || !tv.TryGetValue<int>(out timeoutMs) || timeoutMs is < 1000 or > 30_000)
+            if (t is not JsonValue tv || !tv.TryGetValue<int>(out timeoutMs) || timeoutMs is < 1000 or > 86_400_000)
                 throw new Fault("invalid_argument", "timeoutMs");
         }
 

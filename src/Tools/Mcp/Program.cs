@@ -198,7 +198,7 @@ static async Task<int> RunWorkerAsync()
         bool valid = kind switch
         {
             "command" => !frame.ContainsKey("seq") && !frame.ContainsKey("replyTo") &&
-                frame["timeoutMs"]?.GetValue<int>() is >= 1 and <= 120000,
+                frame["timeoutMs"]?.GetValue<int>() is >= 1,
             "event" => !frame.ContainsKey("timeoutMs") && !frame.ContainsKey("replyTo") &&
                 frame["seq"]?.GetValue<long>() is >= 1 and <= MaxFrameNumber,
             "result" or "error" => !frame.ContainsKey("timeoutMs") && !frame.ContainsKey("seq") &&

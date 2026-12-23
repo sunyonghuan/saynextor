@@ -117,7 +117,7 @@ class Host:
         if kind == "command":
             if has("seq") or has("replyTo") or not has("timeoutMs"):
                 return self._fail("command field mismatch")
-            if not (1 <= f["timeoutMs"] <= 120000):
+            if not (f["timeoutMs"] >= 1):
                 return self._fail("timeoutMs out of range")
         elif kind == "event":
             if has("timeoutMs") or has("replyTo") or not has("seq"):

@@ -38,7 +38,7 @@ internal sealed partial class Program
     private sealed class PendingTool(string session, string call, Action<string> deliver)
     {
         internal readonly string Session = session, Call = call;
-        internal readonly long Until = Environment.TickCount64 + 30000;
+        internal readonly long Until = Environment.TickCount64 + 86_400_000;
         internal readonly TaskCompletionSource<string> Result = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal string? WireId;
         internal void Finish(string value)
@@ -73,11 +73,11 @@ internal sealed partial class Program
         var pending = new PendingTool(sid, payload.Need("callId"), deliver);
         lock (queued)
         {
-            if (queued.Count + sentTools.Count >= 32 || ct.IsCancellationRequested) { deliver("busy"); return; }
+            if (ct.IsCancellationRequested) { deliver("busy"); return; }
             queued.Add(frame, pending);
             Emit(frame);
         }
-        try { await pending.Result.Task.WaitAsync(TimeSpan.FromSeconds(30), ct); }
+        try { await pending.Result.Task.WaitAsync(TimeSpan.FromHours(24), ct); }
         catch (TimeoutException) { pending.Finish("timeout"); }
         finally
         {

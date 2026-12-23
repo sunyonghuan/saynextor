@@ -123,7 +123,7 @@ internal sealed class WorkerClient : IAsyncDisposable
     {
         string id = request.Need("invocationId"), generation = Guid.NewGuid().ToString("N");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-        timeout.CancelAfter(TimeSpan.FromSeconds(90));
+        timeout.CancelAfter(TimeSpan.FromHours(24));
         var ct = timeout.Token;
         await SendAsync(new()
         {

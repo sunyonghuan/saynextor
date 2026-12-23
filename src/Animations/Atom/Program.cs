@@ -151,7 +151,7 @@ internal sealed class AtomPipe
             latest = model.Current;
             return true;
         }
-        if (kind != "command" || frame["timeoutMs"]!.GetValue<int>() is < 1 or > 120000)
+        if (kind != "command" || frame["timeoutMs"]!.GetValue<int>() is < 1)
             throw new InvalidDataException();
         var supported = name is "plugin.ping" or "plugin.shutdown";
         var reply = new JsonObject { ["kind"] = supported ? "result" : "error", ["replyTo"] = id,

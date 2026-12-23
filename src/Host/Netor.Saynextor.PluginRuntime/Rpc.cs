@@ -74,7 +74,7 @@ public sealed partial class PluginPeer
     private Lane? normalLane, priorityLane;
     private Lane normal => normalLane ??= new Lane(128, this);
     private Lane priority => priorityLane ??= new Lane(16, this);
-    private readonly SemaphoreSlim signal = new(0, 1), slots = new(32, 32);
+    private readonly SemaphoreSlim signal = new(0, 1), slots = new(int.MaxValue, int.MaxValue);
 
     private void Send(JsonObject frame, Pending? request = null, bool control = true, JsonObject? origin = null)
     {
@@ -96,7 +96,7 @@ public sealed partial class PluginPeer
     public async Task<JsonObject> CallAsync(string name, JsonObject payload, string? session = null,
         int timeout = 5000, CancellationToken token = default)
     {
-        if (timeout is < 1 or > 120000 || name.Length == 0 || session == "") throw new ArgumentException();
+        if (timeout is < 1 || name.Length == 0 || session == "") throw new ArgumentException();
         token.ThrowIfCancellationRequested();
         bool control = name is "plugin.ping" or "session.stop" or "plugin.shutdown";
         var r = new Pending(name, session);
@@ -212,7 +212,7 @@ public sealed partial class PluginPeer
         if (frame.ContainsKey("timeoutMs") != (kind == "command") || frame.ContainsKey("seq") != (kind == "event") ||
             frame.ContainsKey("replyTo") != (kind is "result" or "error")) throw new InvalidDataException();
         int ms = kind == "command" ? frame["timeoutMs"]!.GetValue<int>() : 1;
-        if (ms is < 1 or > 120000) throw new InvalidDataException();
+        if (ms is < 1) throw new InvalidDataException();
         if (!ready.Task.IsCompletedSuccessfully)
         {
             if (kind != "command" || name != "plugin.hello" || sid != null) throw new InvalidDataException();

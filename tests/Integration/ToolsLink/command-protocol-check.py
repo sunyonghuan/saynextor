@@ -56,7 +56,7 @@ r = invoke({"script": "ping -n 4 127.0.0.1 >nul" if os.name == "nt" else "sleep 
 v = r["payload"]["value"]; check(r["kind"] == "result" and v["timedOut"] and v["exitCode"] == -1, "timeoutMs -> timedOut", v)
 t0 = time.time(); r = invoke({"script": "ping -n 5 127.0.0.1 >nul" if os.name == "nt" else "sleep 5"}, timeout=1500)
 check(r["kind"] == "error" and r["payload"]["code"] == "timeout" and time.time() - t0 < 4, "host deadline -> timeout error", r["payload"])
-for bad in [{"script": ""}, {"script": "x" * 9000}, {"script": "echo", "timeoutMs": 500}, {"script": "echo", "timeoutMs": 31000}, {"script": "echo", "workingDirectory": r"Z:\nope\xyz"}, {"script": 5}]:
+for bad in [{"script": ""}, {"script": "x" * 9000}, {"script": "echo", "timeoutMs": 500}, {"script": "echo", "timeoutMs": 90000000}, {"script": "echo", "workingDirectory": r"Z:\nope\xyz"}, {"script": 5}]:
     r = invoke(bad); check(r["kind"] == "error" and r["payload"]["code"] == "invalid_argument", "invalid_argument " + json.dumps(bad)[:40], r["payload"].get("details"))
 r = invoke({"script": "echo", "extra": 1}); check(r["kind"] == "error", "unknown arg rejected")
 # cancel mid-run, verify process tree killed

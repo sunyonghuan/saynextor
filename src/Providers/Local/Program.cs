@@ -200,7 +200,7 @@ internal sealed partial class Program
         {
             if (f.ContainsKey("timeoutMs") || f["seq"]!.GetValue<long>() is < 1 or > Max) throw new InvalidDataException();
         }
-        else if (f.Str("kind") != "command" || f.ContainsKey("seq") || f["timeoutMs"]!.GetValue<int>() is < 1 or > 120000)
+        else if (f.Str("kind") != "command" || f.ContainsKey("seq") || f["timeoutMs"]!.GetValue<int>() is < 1)
             throw new InvalidDataException();
     }
 

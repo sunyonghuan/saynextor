@@ -4,6 +4,9 @@ namespace Netor.Saynextor.Providers.Local.Runtime;
 internal sealed class HostTools(string sid, Func<ToolDirectory?> current,
     Func<string, JsonObject, int, CancellationToken, Task<JsonElement>> ask)
 {
+    // 长任务可能包含数分钟以上的工具执行，工具调用超时放宽到 24 小时。
+    private const int ToolBudgetMs = 86_400_000;
+
     public ToolDirectory? Snapshot => current();
 
     public async Task<JsonObject> InvokeAsync(ToolDirectory? snapshot, JsonObject call, CancellationToken token)
@@ -20,7 +23,7 @@ internal sealed class HostTools(string sid, Func<ToolDirectory?> current,
             var value = await ask(sid, new()
             {
                 ["name"] = qualified, ["callId"] = callId, ["arguments"] = call["arguments"]!.DeepClone()
-            }, 30000, token);
+            }, ToolBudgetMs, token);
             text = value.GetRawText();
             success = true;
         }

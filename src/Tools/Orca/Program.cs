@@ -76,7 +76,7 @@ internal sealed partial class Program
         bool hasTimeout = f.ContainsKey("timeoutMs"), hasSeq = f.ContainsKey("seq"), hasReply = f.ContainsKey("replyTo");
         if (hasTimeout != (kind == "command") || hasSeq != (kind == "event") || hasReply != (kind is "result" or "error"))
             throw new InvalidDataException();
-        if (kind == "command" && f["timeoutMs"]!.GetValue<int>() is < 1 or > 120000)
+        if (kind == "command" && f["timeoutMs"]!.GetValue<int>() is < 1)
             throw new InvalidDataException();
         if (id.Length < 3 || id[0] != 'h' || id[1] != ':' || !long.TryParse(id.AsSpan(2), out long seq) || seq < 1 ||
             id != $"h:{seq}") throw new InvalidDataException();
