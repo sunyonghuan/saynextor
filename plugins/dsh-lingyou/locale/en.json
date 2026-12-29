@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "灵悠",
-    "description": "Native Windows desktop pet with a standalone CLI and two bundled model packs that any agent able to run commands can drive. The DSH plugin exposes its commands as the leanyou tool; no browser or Electron shell, low memory use, and data-configured animation actions."
+    "description": "Native Windows desktop pet with a standalone CLI, two bundled model packs, and five pet-animation skills for building a new pet model from a green-screen reference image. Any agent able to run commands can drive it; the DSH plugin exposes its commands as the leanyou tool. No browser or Electron shell, low memory use, and data-configured animation actions."
   }
 }

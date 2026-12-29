@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "灵悠",
-    "description": "原生 Windows 桌宠：独立 CLI 与两套模型全部内置，任何能执行命令的 Agent 都可控制。DSH 插件把命令注册为 leanyou 工具；无浏览器或 Electron 套壳，默认软件渲染、内存占用低，动作扩展只需修改配置。"
+    "description": "原生 Windows 桌宠：独立 CLI、两套模型与 5 个 pet-animation 制作技能全部内置，任何能执行命令的 Agent 都可控制，并可从绿幕参考图制作新宠物模型。DSH 插件把命令注册为 leanyou 工具；无浏览器或 Electron 套壳，默认软件渲染、内存占用低，动作扩展只需修改配置。"
   }
 }

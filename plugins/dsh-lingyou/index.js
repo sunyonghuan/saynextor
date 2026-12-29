@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -262,6 +262,62 @@ async function bootstrap(cfg, state, signal) {
     : `灵悠已在运行，但问候动画未确认播放：${result.output.slice(0, 300)}`;
 }
 
+function parseSkillFile(filePath, runtimeDir) {
+  const raw = readFileSync(filePath, 'utf8');
+  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(raw);
+  if (!match) throw new Error('缺少 YAML front matter');
+  const fields = {};
+  for (const line of match[1].split(/\r?\n/)) {
+    const field = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(line);
+    if (field) fields[field[1]] = field[2].trim();
+  }
+  const name = fields.name;
+  const description = fields.description;
+  if (!name || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(name)) {
+    throw new Error('front matter 缺少合法的 name');
+  }
+  if (!description) throw new Error('front matter 缺少 description');
+  const body = match[2].replace(/^\s+/, '');
+  const note = [
+    '> 本技能由“灵悠”DSH 插件内置，LeanYou 运行目录为：',
+    `> \`${runtimeDir}\``,
+    '> 下文示例里的 `docs/skills/...`、`model/...`、`leanyou.exe` 等相对路径，均以该目录为工作目录。',
+    '',
+  ].join('\n');
+  return {
+    name,
+    description,
+    content: `${note}${body}`,
+    path: filePath,
+    source: 'bundled',
+    provider: 'dsh-lingyou',
+    resourceBase: { kind: 'directory', path: runtimeDir },
+    invocation: {
+      modelInvocable: true,
+      userInvocable: fields['user-invocable'] !== 'false',
+    },
+    metadata: fields.license ? { license: fields.license } : undefined,
+  };
+}
+
+function loadBundledSkills(cfg) {
+  const skillsRoot = path.join(cfg.cliDir, 'docs', 'skills');
+  if (!existsSync(skillsRoot)) return [];
+  const skills = [];
+  for (const entry of readdirSync(skillsRoot, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const skillDir = path.join(skillsRoot, entry.name);
+    const skillFile = path.join(skillDir, 'SKILL.md');
+    if (!existsSync(skillFile)) continue;
+    try {
+      skills.push(parseSkillFile(skillFile, cfg.cliDir));
+    } catch (error) {
+      console.warn(`[leanyou-cli] 跳过技能 ${entry.name}：${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  return skills;
+}
+
 function validateToolArguments(args) {
   if (args === null || typeof args !== 'object' || Array.isArray(args)) {
     throw new TypeError('工具参数必须是 JSON 对象。');
@@ -393,4 +449,12 @@ export function apply(ctx, config = {}) {
       stopPrompt?.();
     };
   });
+
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['skills'], (skillsCtx) => {
+      for (const skill of loadBundledSkills(cfg)) {
+        skillsCtx.skills.register(skill);
+      }
+    });
+  }
 }

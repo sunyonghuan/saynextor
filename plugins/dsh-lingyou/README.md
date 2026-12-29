@@ -9,13 +9,14 @@
 - **原生桌宠，不是网页套壳**：单文件 NativeAOT 可执行程序，不依赖浏览器、Electron 或 WebView；动作帧为离线透明 WebP，运行时不联网。
 - **内存占用低**：默认软件渲染，本机实测启动后私有内存约 60–70 MB。
 - **动画靠配置扩展**：两套内置模型共 97 个动作条目；动作、帧目录、循环区间、播放方式都在 `animations.json` 中，放帧并修改配置后 `reload` 热重载，不需要改插件代码。
+- **一张图做新宠物**：随包附带 5 个 `pet-animation` 技能和脚本，覆盖动作视频生成、抠像切帧、模型骨架、`animations.json`、验收与热加载。准备一张符合规范的绿幕待机参考图，即可让 Agent 按技能流程制作新宠物模型。
 
 ## 安装
 
 在 DSH 插件市场搜索「灵悠」，或直接安装预构建包：
 
 ```sh
-dsh plugin add -w "https://github.com/sunyonghuan/saynextor/releases/download/dsh-lingyou-v1.0.1/dsh-lingyou-1.0.1.tgz"
+dsh plugin add -w "https://github.com/sunyonghuan/saynextor/releases/download/dsh-lingyou-v1.0.2/dsh-lingyou-1.0.2.tgz"
 ```
 
 ## 随插件打包的内容
@@ -30,10 +31,33 @@ runtime/
 ├── behavior.json
 ├── pet.size
 ├── pet.topmost
+├── docs/skills/       # 5 个 pet-animation 制作技能、参考文档与脚本
 └── README.md / CONFIG.md / MODELS.md
 ```
 
 运行日志、`pet.behavior.json` 等运行期文件不会打包，首次运行后由桌宠在 `runtime/` 内按相对位置自动生成。
+
+## 制作自己的模型宠物
+
+`runtime/docs/skills/` 随包附带 5 个技能：
+
+| 技能 | 用途 |
+|---|---|
+| `pet-animation` | 总入口：完整流水线与路由 |
+| `pet-animation-video` | 参考图 → 绿幕动作视频，包含提示词与首尾闭环检查 |
+| `pet-animation-frames` | 归一化、抠像、闭环和透明 WebP 帧 |
+| `pet-animation-config` | 新建模型骨架、写 `animations.json` |
+| `pet-animation-pipeline` | 端到端验收、CLI 校验与发布 |
+
+在 DSH 中让 Agent 加载 `pet-animation`，它会按“绿幕待机参考图 → 动作视频 → 透明帧 → 模型配置 → 验收”的流程执行。技能文档中的 `docs/skills/...`、`model/...` 等相对路径以 `runtime/` 为工作目录。
+
+前提：
+
+- Python 3.10+，已安装 Pillow、NumPy。
+- `ffmpeg` 在 `PATH` 中，或通过 `FFMPEG` 环境变量指定。
+- 动作视频生成默认调用 Ark 首尾帧接口，需要 `ARK_API_KEY` + `ARK_BASE_URL`，或 `~/.madorin/config.json` 中已有的 Ark provider。
+- 参考图需符合技能要求的绿幕待机标准（全身、固定机位、画面比例正确）。
+- RVM 实验档的 ONNX 模型未随包附带；正式素材按技能说明使用默认 chromakey/chroma_matte。
 
 ## 行为
 

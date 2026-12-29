@@ -1,8 +1,8 @@
 {
   "name": "dsh-lingyou",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "type": "module",
-  "description": "原生 Windows 桌宠：完整内置独立 CLI 与两套模型，任何能执行命令的 Agent 都能控制；无浏览器或 Electron 套壳，内存占用低，动作扩展只需修改配置。",
+  "description": "原生 Windows 桌宠：内置独立 CLI、两套模型与 5 个宠物动画制作 skills，任何能执行命令的 Agent 都能控制，并可从绿幕参考图制作新宠物模型；无浏览器或 Electron 套壳，内存占用低，动作扩展只需修改配置。",
   "license": "UNLICENSED",
   "repository": {
     "type": "git",
