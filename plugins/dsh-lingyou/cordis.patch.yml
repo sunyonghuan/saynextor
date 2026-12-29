@@ -1,0 +1,9 @@
+- insert:
+    - id: leanyou-cli
+      name: 'dsh-lingyou'
+      config:
+        cliPath: './runtime/LeanYou.exe'
+        welcomeArgs:
+          - play
+          - greet
+          - once

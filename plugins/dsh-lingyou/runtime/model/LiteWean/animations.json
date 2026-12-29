@@ -1,0 +1,621 @@
+// 本模型的动画配置（animations.json）：动作清单 / 帧来源 / 倍率 / 播放方式 / 内循环 / 淡入淡出。
+// 程序只读这个文件决定「有哪些动作、每个动作怎么放」；加模型/加动作只改配置，不改代码。
+// 字段说明见 docs/skills/pet-animation/references/ANIMATION_CONFIG.md。
+{
+  "version": 1,
+  "model": "LiteWean",
+  "defaults": {
+    "fps": 24,
+    "speed": 1.2,
+    "playback": "loop",
+    "pattern": "f*.webp",
+    "transition": {
+      "crossFadeSec": 0.25
+    }
+  },
+  "groups": [
+    {
+      "id": 1,
+      "name": "待机·姿势",
+      "clips": [
+        "idle_front",
+        "idle_video",
+        "idle_side",
+        "poses",
+        "smile",
+        "think"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "说话·招呼",
+      "clips": [
+        "talk",
+        "talk_video",
+        "listen",
+        "talk_gesture",
+        "wave",
+        "wave_video",
+        "greet",
+        "bow",
+        "beckon",
+        "nod"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "行走·奔跑",
+      "clips": [
+        "walk_right",
+        "walk_left",
+        "walk_front",
+        "walk_back",
+        "trot",
+        "run",
+        "fast",
+        "sprint"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "跳跃·旋转",
+      "clips": [
+        "jump",
+        "jump2",
+        "spin"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "情绪·表情",
+      "clips": [
+        "joy",
+        "distress",
+        "sad",
+        "startle",
+        "struggle",
+        "shy",
+        "pout",
+        "playful",
+        "curious"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "生活·情境",
+      "clips": [
+        "sit",
+        "read",
+        "computer",
+        "work",
+        "tea",
+        "yawn",
+        "stretch",
+        "sleep",
+        "hum",
+        "play"
+      ]
+    }
+  ],
+  "idle": {
+    "clip": "idle_video",
+    "variants": [
+      {
+        "clip": "idle_video"
+      },
+      {
+        "clip": "idle_side"
+      },
+      {
+        "clip": "poses"
+      },
+      {
+        "clip": "idle_video"
+      },
+      {
+        "clip": "smile"
+      }
+    ]
+  },
+  "triggerCycle": [
+    "talk",
+    "wave",
+    "walk_right",
+    "idle"
+  ],
+  "showcase": {
+    "order": [
+      "idle_video",
+      "talk_gesture",
+      "wave_video",
+      "greet",
+      "spin",
+      "jump",
+      "walk_right",
+      "walk_left",
+      "walk_front",
+      "walk_back",
+      "trot",
+      "run",
+      "fast",
+      "sprint",
+      "sit",
+      "startle",
+      "struggle",
+      "joy",
+      "distress",
+      "sad",
+      "think",
+      "smile",
+      "playful",
+      "play",
+      "stretch",
+      "tea",
+      "shy",
+      "pout",
+      "poses",
+      "read",
+      "computer",
+      "work",
+      "yawn",
+      "curious",
+      "bow",
+      "hum",
+      "sleep",
+      "beckon",
+      "nod"
+    ],
+    "holdSec": 4.0,
+    "idleSec": 2.5
+  },
+  "states": {
+    "idle": {
+      "clip": "idle_video",
+      "next": "idle"
+    },
+    "talk": {
+      "clip": "talk_gesture",
+      "next": "idle"
+    },
+    "wave": {
+      "clip": "wave_video",
+      "next": "idle"
+    },
+    "walk_right": {
+      "clip": "walk_right",
+      "next": "walk_right"
+    },
+    "walk_left": {
+      "clip": "walk_left",
+      "next": "walk_left"
+    },
+    "idle_side": {
+      "clip": "idle_side",
+      "next": "idle",
+      "durationSec": 6.0
+    }
+  },
+  "clips": {
+    "idle_front": {
+      "label": "正面站立",
+      "frames": {
+        "files": [
+          "small/base.webp"
+        ]
+      },
+      "fps": 0,
+      "physics": true
+    },
+    "idle_side": {
+      "label": "正面站立",
+      "frames": {
+        "files": [
+          "small/clips/idle_side/f00.webp"
+        ]
+      },
+      "fps": 0
+    },
+    "walk_right": {
+      "label": "右走",
+      "frames": {
+        "dir": "small/clips/walk_vid",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "walk_left": {
+      "label": "左走",
+      "frames": {
+        "dir": "small/clips/walk_left_vid",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "wave": {
+      "label": "挥手",
+      "frames": {
+        "dir": "small/clips/wave",
+        "pattern": "f*.webp"
+      },
+      "fps": 4,
+      "durationSec": 2.6
+    },
+    "talk": {
+      "label": "说话口型",
+      "frames": {
+        "files": [
+          "small/base.webp"
+        ]
+      },
+      "fps": 0,
+      "durationSec": 2.4,
+      "physics": true,
+      "mouth": {
+        "files": [
+          "small/parts/mouth_1.webp",
+          "small/parts/mouth_2.webp"
+        ],
+        "fps": 7,
+        "x": 640,
+        "y": 440,
+        "z": 21
+      }
+    },
+    "idle_video": {
+      "label": "待机呼吸",
+      "frames": {
+        "dir": "small/clips/idle_vid",
+        "pattern": "f*.webp"
+      },
+      "fps": 24,
+      "preload": true
+    },
+    "talk_video": {
+      "frames": {
+        "dir": "small/clips/talk_vid",
+        "pattern": "f*.webp"
+      },
+      "fps": 24,
+      "durationSec": 3.0,
+      "label": "说话"
+    },
+    "wave_video": {
+      "label": "招手",
+      "frames": {
+        "dir": "small/clips/wave_vid",
+        "pattern": "f*.webp"
+      },
+      "fps": 24,
+      "durationSec": 3.0
+    },
+    "walk_front": {
+      "label": "迎面走",
+      "frames": {
+        "dir": "small/clips/walk_front",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "walk_back": {
+      "label": "背面走",
+      "frames": {
+        "dir": "small/clips/walk_back",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "greet": {
+      "label": "问候",
+      "frames": {
+        "dir": "small/clips/greet",
+        "pattern": "f*.webp"
+      },
+      "fps": 24,
+      "oneWay": true
+    },
+    "spin": {
+      "label": "旋转",
+      "frames": {
+        "dir": "small/clips/spin",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "jump": {
+      "label": "跳跃",
+      "frames": {
+        "dir": "small/clips/jump",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "jump2": {
+      "label": "欢跳",
+      "frames": {
+        "dir": "small/clips/jump2",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "run": {
+      "label": "跑步",
+      "frames": {
+        "dir": "small/clips/run",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "trot": {
+      "label": "小跑",
+      "frames": {
+        "dir": "small/clips/trot",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "fast": {
+      "label": "快跑",
+      "frames": {
+        "dir": "small/clips/fast",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "sprint": {
+      "label": "疾跑",
+      "frames": {
+        "dir": "small/clips/sprint",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "sit": {
+      "label": "坐下",
+      "frames": {
+        "dir": "small/clips/sit",
+        "pattern": "f*.webp"
+      },
+      "fps": 24,
+      "loopRange": {
+        "from": 86,
+        "to": 108,
+        "mode": "pingpong"
+      }
+    },
+    "startle": {
+      "label": "受惊",
+      "frames": {
+        "dir": "small/clips/startle",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "struggle": {
+      "label": "挣扎",
+      "frames": {
+        "dir": "small/clips/struggle",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "joy": {
+      "label": "欢喜",
+      "frames": {
+        "dir": "small/clips/joy",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "distress": {
+      "label": "苦恼",
+      "frames": {
+        "dir": "small/clips/distress",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "sad": {
+      "label": "悲伤",
+      "frames": {
+        "dir": "small/clips/sad",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "think": {
+      "label": "托腮思考",
+      "frames": {
+        "dir": "small/clips/think",
+        "pattern": "f*.webp"
+      },
+      "fps": 24,
+      "playback": "pingpong"
+    },
+    "smile": {
+      "label": "温暖微笑",
+      "frames": {
+        "dir": "small/clips/smile",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "playful": {
+      "label": "顽皮",
+      "frames": {
+        "dir": "small/clips/playful",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "play": {
+      "label": "抛球游戏",
+      "frames": {
+        "dir": "small/clips/play",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "stretch": {
+      "label": "伸懒腰",
+      "frames": {
+        "dir": "small/clips/stretch",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "tea": {
+      "label": "喝茶",
+      "frames": {
+        "dir": "small/clips/tea",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "shy": {
+      "label": "害羞",
+      "frames": {
+        "dir": "small/clips/shy",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "pout": {
+      "label": "撅嘴",
+      "frames": {
+        "dir": "small/clips/pout",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "poses": {
+      "label": "切换站姿",
+      "frames": {
+        "dir": "small/clips/poses",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "read": {
+      "label": "看书",
+      "frames": {
+        "dir": "small/clips/read",
+        "pattern": "f*.webp"
+      },
+      "fps": 24,
+      "loopRange": {
+        "from": 40,
+        "to": 56,
+        "mode": "pingpong"
+      }
+    },
+    "computer": {
+      "label": "玩电脑",
+      "frames": {
+        "dir": "small/clips/computer",
+        "pattern": "f*.webp"
+      },
+      "fps": 24,
+      "loopRange": {
+        "from": 20,
+        "to": 76,
+        "mode": "pingpong"
+      }
+    },
+    "work": {
+      "label": "工作",
+      "frames": {
+        "dir": "small/clips/work",
+        "pattern": "f*.webp"
+      },
+      "fps": 24,
+      "loopRange": {
+        "from": 100,
+        "to": 116,
+        "mode": "pingpong"
+      }
+    },
+    "yawn": {
+      "label": "打哈欠",
+      "frames": {
+        "dir": "small/clips/yawn",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "curious": {
+      "label": "好奇张望",
+      "frames": {
+        "dir": "small/clips/curious",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "bow": {
+      "label": "行礼",
+      "frames": {
+        "dir": "small/clips/bow",
+        "pattern": "f*.webp"
+      },
+      "fps": 24,
+      "oneWay": true
+    },
+    "hum": {
+      "label": "哼歌",
+      "frames": {
+        "dir": "small/clips/hum",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "sleep": {
+      "label": "打瞌睡",
+      "frames": {
+  "dir": "small/clips/sleep",
+        "pattern": "f*.webp"
+      },
+      "fps": 24,
+      "loopRange": {
+        "from": 101,
+        "to": 116,
+        "mode": "pingpong"
+      }
+    },
+    "beckon": {
+      "label": "招财",
+      "frames": {
+        "dir": "small/clips/beckon",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "nod": {
+      "label": "点头",
+      "frames": {
+        "dir": "small/clips/nod",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "talk_gesture": {
+      "label": "说话手势",
+      "frames": {
+        "dir": "small/clips/talk_gesture",
+        "pattern": "f*.webp"
+      },
+      "fps": 24
+    },
+    "listen": {
+      "label": "倾听",
+      "frames": {
+        "dir": "small/clips/listen",
+        "pattern": "f*.webp"
+      },
+      "fps": 24,
+      "loopRange": {
+        "from": 78,
+        "to": 115,
+        "mode": "pingpong"
+      }
+    }
+  }
+}

@@ -1,0 +1,190 @@
+{
+  "quietAfterSec": 5,
+  "cooldownSec": 45,
+  "dwell": {
+    "work": [20, 40],
+    "computer": [15, 30],
+    "read": [15, 30],
+    "sit": [8, 16],
+    "tea": [10, 20],
+    "hum": [12, 24],
+    "sleep": [30, 60],
+    "meditate": [20, 45]
+  },
+  "idle": {
+    "holdMinSec": 6,
+    "holdMaxSec": 14,
+    "weights": {
+      "idle_video": 3,
+      "idle_side": 2,
+      "poses": 2,
+      "smile": 2,
+      "curious": 1
+    }
+  },
+  "schedule": [
+    {
+      "id": "morning",
+      "from": "07:00",
+      "to": "09:00",
+      "everySec": 3600,
+      "chance": 0.8,
+      "pick": "morning"
+    },
+    {
+      "id": "lunch",
+      "from": "12:00",
+      "to": "12:30",
+      "oncePerDay": true,
+      "chance": 1.0,
+      "pick": "lunch"
+    },
+    {
+      "id": "afternoon",
+      "from": "14:00",
+      "to": "17:00",
+      "everySec": 5400,
+      "chance": 0.6,
+      "pick": [
+        "tea",
+        "yawn",
+        "hum"
+      ]
+    },
+    {
+      "id": "evening",
+      "from": "18:00",
+      "to": "20:00",
+      "everySec": 3600,
+      "chance": 0.7,
+      "pick": "wave_video"
+    },
+    {
+      "id": "night",
+      "from": "22:00",
+      "to": "06:00",
+      "everySec": 3600,
+      "chance": 0.9,
+      "pick": "sleepy"
+    },
+    {
+      "id": "hourly",
+      "from": "00:00",
+      "to": "23:59",
+      "everySec": 3600,
+      "chance": 0.4,
+      "pick": [
+        "poses",
+        "curious"
+      ]
+    }
+  ],
+  "progression": [
+    {
+      "afterSec": 30,
+      "pollSec": 3,
+      "chance": 0.5,
+      "pick": [
+        "curious",
+        "playful",
+        "hum"
+      ]
+    },
+    {
+      "afterSec": 120,
+      "pollSec": 5,
+      "chance": 0.7,
+      "pick": [
+        "work",
+        "read",
+        "tea",
+        "meditate"
+      ],
+      "pre": [
+        "stretch"
+      ]
+    },
+    {
+      "afterSec": 600,
+      "pollSec": 5,
+      "chance": 1.0,
+      "hold": true,
+      "pick": [
+        "sleepy"
+      ]
+    }
+  ],
+  "combos": {
+    "morning": {
+      "steps": [
+        "stretch",
+        "greet",
+        "smile"
+      ]
+    },
+    "lunch": {
+      "steps": [
+        "joy",
+        "play"
+      ]
+    },
+    "work": {
+      "steps": [
+        "sit",
+        "computer",
+        "work"
+      ]
+    },
+    "read": {
+      "steps": [
+        "read",
+        "tea"
+      ]
+    },
+    "sleepy": {
+      "steps": [
+        "yawn",
+        "sleep"
+      ]
+    },
+    "hello": {
+      "steps": [
+        "greet"
+      ]
+    },
+    "bye": {
+      "steps": [
+        "bow",
+        "wave_video"
+      ],
+      "pickOne": true
+    },
+    "tease": {
+      "steps": [
+        "playful",
+        "pout",
+        "shy"
+      ]
+    },
+    "alert": {
+      "steps": [
+        "startle",
+        "curious"
+      ]
+    },
+    "stroll": {
+      "steps": [
+        "walk_front",
+        "walk_right",
+        "walk_back",
+        "idle_video"
+      ]
+    }
+  },
+  "ceremony": {
+    "onStart": "hello",
+    "onExit": "bye",
+    "onWake": "yawn",
+    "exitMaxSec": 10
+  }
+}

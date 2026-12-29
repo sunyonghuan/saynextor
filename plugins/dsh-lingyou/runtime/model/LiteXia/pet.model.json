@@ -1,0 +1,17 @@
+{
+  "version": 3,
+  "name": "LiteXia",
+  "displayName": "小霞",
+  "character": "唐制汉服少女（2D 动漫风）",
+  "canvas": [
+    834,
+    1112
+  ],
+  "displayHeight": 360,
+  "background": "#00FF00",
+  "placement": {
+    "heightRatio": 0.6667,
+    "widthRatio": 0.5,
+    "anchor": "center"
+  }
+}

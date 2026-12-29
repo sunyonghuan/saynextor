@@ -1,0 +1,877 @@
+// 本模型的动画配置（animations.json）：动作清单 / 帧来源 / 倍率 / 播放方式 / 内循环 / 淡入淡出。
+// 程序只读这个文件决定「有哪些动作、每个动作怎么放」；加模型/加动作只改配置，不改代码。
+// 字段说明见 docs/skills/pet-animation/references/ANIMATION_CONFIG.md。
+{
+  "version": 1,
+  "model": "LiteXia",
+  "loopMode": "closed",
+  "cacheMB": 48,
+  "defaults": {
+    "fps": 24,
+    "speed": 1.2,
+    "playback": "loop",
+    "pattern": "f*.webp",
+    // 小霞的动作是闭环素材（首尾都是同一站姿），末尾不需要透明过渡：切到下一个动作时直接切换，
+    // 不做上一动作的尾部淡出（否则末尾会出现半透明叠影帧）。
+    "transition": {
+      "crossFadeSec": 0
+    }
+  },
+  "groups": [
+    {
+      "id": 1,
+      "name": "待机·姿势",
+      "clips": [
+        "idle_video",
+        "poses",
+        "smile",
+        "think"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "说话·招呼",
+      "clips": [
+        "beckon",
+        "bow",
+        "greet",
+        "listen",
+        "nod",
+        "talk_gesture",
+        "talk_video",
+        "wave_video"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "行走·奔跑",
+      "clips": [
+        "fast",
+        "run",
+        "sprint",
+        "trot",
+        "walk_back",
+        "walk_front",
+        "walk_left",
+        "walk_right"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "跳跃·旋转",
+      "clips": [
+        "jump",
+        "jump2",
+        "spin"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "情绪·表情",
+      "clips": [
+        "curious",
+        "distress",
+        "joy",
+        "playful",
+        "pout",
+        "sad",
+        "shy",
+        "startle",
+        "struggle"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "生活·情境",
+      "clips": [
+        "computer",
+        "hum",
+        "play",
+        "read",
+        "sit",
+        "sleep",
+        "stretch",
+        "tea",
+        "work",
+        "yawn",
+        "eat_chicken",
+        "meditate"
+      ]
+    },
+    {
+      "id": 7,
+      "name": "舞蹈·才艺",
+      "clips": [
+        "dance",
+        "fan",
+        "flower_hands",
+        "hip_sway",
+        "lantern",
+        "sword_dance",
+        "umbrella"
+      ]
+    }
+  ],
+  "idle": {
+    "clip": "idle_video"
+  },
+  "triggerCycle": [
+    "talk_video",
+    "wave_video",
+    "walk_right",
+    "idle"
+  ],
+  "showcase": {
+    "order": [
+      "idle_video",
+      "poses",
+      "smile",
+      "think",
+      "beckon",
+      "bow",
+      "greet",
+      "listen",
+      "nod",
+      "talk_gesture",
+      "talk_video",
+      "wave_video",
+      "fast",
+      "run",
+      "sprint",
+      "trot",
+      "walk_back",
+      "walk_front",
+      "walk_left",
+      "walk_right",
+      "jump",
+      "jump2",
+      "spin",
+      "curious",
+      "distress",
+      "joy",
+      "playful",
+      "pout",
+      "sad",
+      "shy",
+      "startle",
+      "struggle",
+      "computer",
+      "hum",
+      "play",
+      "read",
+      "sit",
+      "sleep",
+      "stretch",
+      "tea",
+      "work",
+      "yawn",
+      "eat_chicken",
+      "dance",
+      "fan",
+      "flower_hands",
+      "hip_sway",
+      "lantern",
+      "sword_dance",
+      "umbrella",
+      "meditate"
+    ],
+    "holdSec": 4.0,
+    "idleSec": 2.5
+  },
+  "clips": {
+    "beckon": {
+      "label": "招财",
+      "group": "说话·招呼",
+      "frames": {
+        "dir": "clips_webp/beckon",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/beckon.mp4"
+      },
+      "expectCount": 118,
+      "fps": 24
+    },
+    "bow": {
+      "label": "行礼",
+      "group": "说话·招呼",
+      "frames": {
+        "dir": "clips_webp/bow",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/bow.mp4"
+      },
+      "expectCount": 112,
+      "fps": 24
+    },
+    "computer": {
+      "label": "玩电脑",
+      "group": "生活·情境",
+      "frames": {
+        "dir": "clips_webp/computer",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/computer.mp4"
+      },
+      "expectCount": 117,
+      "fps": 24,
+      "loopRange": {
+        "from": 34,
+        "to": 58,
+        "mode": "pingpong"
+      }
+    },
+    "curious": {
+      "label": "好奇张望",
+      "group": "情绪·表情",
+      "frames": {
+        "dir": "clips_webp/curious",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/curious.mp4"
+      },
+      "expectCount": 116,
+      "fps": 24
+    },
+    "distress": {
+      "label": "苦恼",
+      "group": "情绪·表情",
+      "frames": {
+        "dir": "clips_webp/distress",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/distress.mp4"
+      },
+      "expectCount": 117,
+      "fps": 24
+    },
+    "fast": {
+      "label": "快跑",
+      "group": "行走·奔跑",
+      "frames": {
+        "dir": "clips_webp/fast",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/fast.mp4"
+      },
+      "expectCount": 118,
+      "fps": 24
+    },
+    "greet": {
+      "label": "问候",
+      "group": "说话·招呼",
+      "frames": {
+        "dir": "clips_webp/greet",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/greet.mp4"
+      },
+      "expectCount": 113,
+      "fps": 24
+    },
+    "hum": {
+      "label": "哼歌",
+      "group": "生活·情境",
+      "frames": {
+        "dir": "clips_webp/hum",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/hum.mp4"
+      },
+      "expectCount": 117,
+      "fps": 24
+    },
+    "idle_video": {
+      "label": "待机呼吸",
+      "group": "待机·姿势",
+      "frames": {
+        "dir": "clips_webp/idle_video",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/idle_video.mp4"
+      },
+      "expectCount": 84,
+      "fps": 24,
+      "preload": true
+    },
+    "joy": {
+      "label": "欢喜",
+      "group": "情绪·表情",
+      "frames": {
+        "dir": "clips_webp/joy",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/joy.mp4"
+      },
+      "expectCount": 116,
+      "fps": 24
+    },
+    "jump": {
+      "label": "跳跃",
+      "group": "跳跃·旋转",
+      "frames": {
+        "dir": "clips_webp/jump",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/jump.mp4"
+      },
+      "expectCount": 101,
+      "fps": 24
+    },
+    "jump2": {
+      "label": "欢跳",
+      "group": "跳跃·旋转",
+      "frames": {
+        "dir": "clips_webp/jump2",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/jump2.mp4"
+      },
+      "expectCount": 116,
+      "fps": 24
+    },
+    "listen": {
+      "label": "倾听",
+      "group": "说话·招呼",
+      "frames": {
+        "dir": "clips_webp/listen",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/listen.mp4"
+      },
+      "expectCount": 118,
+      "fps": 24,
+      "loopRange": {
+        "from": 50,
+        "to": 70,
+        "mode": "pingpong"
+      }
+    },
+    "nod": {
+      "label": "点头",
+      "group": "说话·招呼",
+      "frames": {
+        "dir": "clips_webp/nod",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/nod.mp4"
+      },
+      "expectCount": 116,
+      "fps": 24
+    },
+    "play": {
+      "label": "抛球游戏",
+      "group": "生活·情境",
+      "frames": {
+        "dir": "clips_webp/play",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/play.mp4"
+      },
+      "expectCount": 111,
+      "fps": 24
+    },
+    "playful": {
+      "label": "顽皮",
+      "group": "情绪·表情",
+      "frames": {
+        "dir": "clips_webp/playful",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/playful.mp4"
+      },
+      "expectCount": 117,
+      "fps": 24
+    },
+    "poses": {
+      "label": "切换站姿",
+      "group": "待机·姿势",
+      "frames": {
+        "dir": "clips_webp/poses",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/poses.mp4"
+      },
+      "expectCount": 119,
+      "fps": 24
+    },
+    "pout": {
+      "label": "撅嘴",
+      "group": "情绪·表情",
+      "frames": {
+        "dir": "clips_webp/pout",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/pout.mp4"
+      },
+      "expectCount": 117,
+      "fps": 24
+    },
+    "read": {
+      "label": "看书",
+      "group": "生活·情境",
+      "frames": {
+        "dir": "clips_webp/read",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/read.mp4"
+      },
+      "expectCount": 118,
+      "fps": 24,
+      "loopRange": {
+        "from": 40,
+        "to": 80,
+        "mode": "pingpong"
+      }
+    },
+    "run": {
+      "label": "跑步",
+      "group": "行走·奔跑",
+      "frames": {
+        "dir": "clips_webp/run",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/run.mp4"
+      },
+      "expectCount": 118,
+      "fps": 24
+    },
+    "sad": {
+      "label": "悲伤",
+      "group": "情绪·表情",
+      "frames": {
+        "dir": "clips_webp/sad",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/sad.mp4"
+      },
+      "expectCount": 117,
+      "fps": 24
+    },
+    "shy": {
+      "label": "害羞",
+      "group": "情绪·表情",
+      "frames": {
+        "dir": "clips_webp/shy",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/shy.mp4"
+      },
+      "expectCount": 117,
+      "fps": 24
+    },
+    "sit": {
+      "label": "坐下",
+      "group": "生活·情境",
+      "frames": {
+        "dir": "clips_webp/sit",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/sit.mp4"
+      },
+      "expectCount": 118,
+      "fps": 24,
+      "loopRange": {
+        "from": 48,
+        "to": 64,
+        "mode": "pingpong"
+      }
+    },
+    "sleep": {
+      "label": "打瞌睡",
+      "group": "生活·情境",
+      "frames": {
+        "dir": "clips_webp/sleep",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/sleep.mp4"
+      },
+      "expectCount": 115,
+      "fps": 24
+    },
+    "smile": {
+      "label": "温暖微笑",
+      "group": "待机·姿势",
+      "frames": {
+        "dir": "clips_webp/smile",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/smile.mp4"
+      },
+      "expectCount": 99,
+      "fps": 24
+    },
+    "spin": {
+      "label": "旋转",
+      "group": "跳跃·旋转",
+      "frames": {
+        "dir": "clips_webp/spin",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/spin.mp4"
+      },
+      "expectCount": 118,
+      "fps": 24
+    },
+    "sprint": {
+      "label": "疾跑",
+      "group": "行走·奔跑",
+      "frames": {
+        "dir": "clips_webp/sprint",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/sprint.mp4"
+      },
+      "expectCount": 118,
+      "fps": 24
+    },
+    "startle": {
+      "label": "受惊",
+      "group": "情绪·表情",
+      "frames": {
+        "dir": "clips_webp/startle",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/startle.mp4"
+      },
+      "expectCount": 116,
+      "fps": 24
+    },
+    "stretch": {
+      "label": "伸懒腰",
+      "group": "生活·情境",
+      "frames": {
+        "dir": "clips_webp/stretch",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/stretch.mp4"
+      },
+      "expectCount": 117,
+      "fps": 24
+    },
+    "struggle": {
+      "label": "挣扎",
+      "group": "情绪·表情",
+      "frames": {
+        "dir": "clips_webp/struggle",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/struggle.mp4"
+      },
+      "expectCount": 118,
+      "fps": 24
+    },
+    "talk_gesture": {
+      "label": "说话手势",
+      "group": "说话·招呼",
+      "frames": {
+        "dir": "clips_webp/talk_gesture",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/talk_gesture.mp4"
+      },
+      "expectCount": 116,
+      "fps": 24,
+      "loopRange": {
+        "from": 52,
+        "to": 70,
+        "mode": "pingpong"
+      }
+    },
+    "talk_video": {
+      "label": "说话",
+      "group": "说话·招呼",
+      "frames": {
+        "dir": "clips_webp/talk_video",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/talk_video.mp4"
+      },
+      "expectCount": 104,
+      "fps": 24
+    },
+    "tea": {
+      "label": "喝茶",
+      "group": "生活·情境",
+      "frames": {
+        "dir": "clips_webp/tea",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/tea.mp4"
+      },
+      "expectCount": 115,
+      "fps": 24,
+      "loopRange": {
+        "from": 36,
+        "to": 68,
+        "mode": "pingpong"
+      }
+    },
+    "think": {
+      "label": "托腮思考",
+      "group": "待机·姿势",
+      "frames": {
+        "dir": "clips_webp/think",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/think.mp4"
+      },
+      "expectCount": 116,
+      "fps": 24,
+      "loopRange": {
+        "from": 28,
+        "to": 52,
+        "mode": "pingpong"
+      }
+    },
+    "trot": {
+      "label": "小跑",
+      "group": "行走·奔跑",
+      "frames": {
+        "dir": "clips_webp/trot",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/trot.mp4"
+      },
+      "expectCount": 118,
+      "fps": 24
+    },
+    "walk_back": {
+      "label": "背面走",
+      "group": "行走·奔跑",
+      "frames": {
+        "dir": "clips_webp/walk_back",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/walk_back.mp4"
+      },
+      "expectCount": 117,
+      "fps": 24
+    },
+    "walk_front": {
+      "label": "迎面走",
+      "group": "行走·奔跑",
+      "frames": {
+        "dir": "clips_webp/walk_front",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/walk_front.mp4"
+      },
+      "expectCount": 107,
+      "fps": 24
+    },
+    "walk_left": {
+      "label": "左走",
+      "group": "行走·奔跑",
+      "frames": {
+        "dir": "clips_webp/walk_left",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/walk_left.mp4"
+      },
+      "expectCount": 118,
+      "fps": 24
+    },
+    "walk_right": {
+      "label": "右走",
+      "group": "行走·奔跑",
+      "frames": {
+        "dir": "clips_webp/walk_right",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/walk_right.mp4"
+      },
+      "expectCount": 118,
+      "fps": 24
+    },
+    "wave_video": {
+      "label": "招手",
+      "group": "说话·招呼",
+      "frames": {
+        "dir": "clips_webp/wave_video",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/wave_video.mp4"
+      },
+      "expectCount": 118,
+      "fps": 24
+    },
+    "work": {
+      "label": "工作",
+      "group": "生活·情境",
+      "frames": {
+        "dir": "clips_webp/work",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/work.mp4"
+      },
+      "expectCount": 117,
+      "fps": 24,
+      "loopRange": {
+        "from": 38,
+        "to": 62,
+        "mode": "pingpong"
+      }
+    },
+    "yawn": {
+      "label": "打哈欠",
+      "group": "生活·情境",
+      "frames": {
+        "dir": "clips_webp/yawn",
+        "pattern": "f*.webp"
+      },
+      "source": {
+        "video": "clips/yawn.mp4"
+      },
+      "expectCount": 115,
+      "fps": 24
+    },
+    "eat_chicken": {
+      "label": "吃鸡",
+      "group": "生活·情境",
+      "frames": {
+        "dir": "clips_webp/eat_chicken",
+        "pattern": "f*.webp"
+      },
+      "expectCount": 117,
+      "fps": 24,
+      "loopRange": {
+        "from": 66,
+        "to": 84,
+        "mode": "pingpong"
+      }
+    },
+    "sword_dance": {
+      "label": "舞剑",
+      "group": "舞蹈·才艺",
+      "frames": {
+        "dir": "clips_webp/sword_dance",
+        "pattern": "f*.webp"
+      },
+      "expectCount": 139,
+      "fps": 24,
+      "once": true
+    },
+    "dance": {
+      "label": "跳舞",
+      "group": "舞蹈·才艺",
+      "frames": {
+        "dir": "clips_webp/dance",
+        "pattern": "f*.webp"
+      },
+      "expectCount": 142,
+      "fps": 24,
+      "once": true
+    },
+    "flower_hands": {
+      "label": "摇花手",
+      "group": "舞蹈·才艺",
+      "frames": {
+        "dir": "clips_webp/flower_hands",
+        "pattern": "f*.webp"
+      },
+      "expectCount": 142,
+      "fps": 24,
+      "once": true
+    },
+    "hip_sway": {
+      "label": "扭胯",
+      "group": "舞蹈·才艺",
+      "frames": {
+        "dir": "clips_webp/hip_sway",
+        "pattern": "f*.webp"
+      },
+      "expectCount": 142,
+      "fps": 24,
+      "once": true
+    },
+    "umbrella": {
+      "label": "撑伞",
+      "group": "舞蹈·才艺",
+      "frames": {
+        "dir": "clips_webp/umbrella",
+        "pattern": "f*.webp"
+      },
+      "expectCount": 141,
+      "fps": 24,
+      "once": true
+    },
+    "lantern": {
+      "label": "提灯笼",
+      "group": "舞蹈·才艺",
+      "frames": {
+        "dir": "clips_webp/lantern",
+        "pattern": "f*.webp"
+      },
+      "expectCount": 141,
+      "fps": 24,
+      "once": true
+    },
+    "fan": {
+      "label": "摇扇",
+      "group": "舞蹈·才艺",
+      "frames": {
+        "dir": "clips_webp/fan",
+        "pattern": "f*.webp"
+      },
+      "expectCount": 140,
+      "fps": 24,
+      "once": true
+    },
+    "meditate": {
+      "label": "打坐修炼",
+      "group": "生活·情境",
+      "frames": {
+        "dir": "clips_webp/meditate",
+        "pattern": "f*.webp"
+      },
+      "expectCount": 142,
+      "fps": 24,
+      "loopRange": {
+        "from": 60,
+        "to": 92,
+        "mode": "pingpong"
+      }
+    }
+  }
+}

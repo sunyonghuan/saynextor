@@ -1,0 +1,13 @@
+# The bundled executable is part of the plugin even though the parent repo
+# ignores *.exe build artifacts.
+!runtime/LeanYou.exe
+
+# Generated at runtime
+runtime/run.log
+runtime/pet.behavior.json
+runtime/crash.log
+
+node_modules/
+*.tgz
+.DS_Store
+Thumbs.db

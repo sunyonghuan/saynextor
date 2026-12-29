@@ -1,0 +1,41 @@
+{
+  "name": "dsh-lingyou",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "灵悠（LeanYou）桌面宠物插件：完整内置程序与模型资源，启动时检查/拉起桌宠、播放问候动画，并将 CLI 命令接入为模型工具。",
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sunyonghuan/saynextor.git",
+    "directory": "plugins/dsh-lingyou"
+  },
+  "homepage": "https://github.com/sunyonghuan/saynextor/tree/main/plugins/dsh-lingyou",
+  "os": [
+    "win32"
+  ],
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "desktop-pet",
+    "leanyou",
+    "lingyou"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.png"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.png",
+    "README.md",
+    "runtime/**"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

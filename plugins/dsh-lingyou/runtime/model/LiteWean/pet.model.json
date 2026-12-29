@@ -1,0 +1,232 @@
+{
+  "version": 2,
+  "canvas": [
+    1360,
+    2048
+  ],
+  "displayHeight": 360,
+  "base": {
+    "file": "small/base.webp",
+    "z": 0
+  },
+  "blink": {
+    "file": "small/parts/eyes_closed.webp",
+    "x": 585,
+    "y": 315,
+    "z": 20,
+    "intervalSec": [
+      2.5,
+      6.0
+    ],
+    "closeSec": 0.07,
+    "holdSec": 0.06,
+    "openSec": 0.1
+  },
+  "breath": {
+    "ampPx": 2.5,
+    "periodSec": 3.6
+  },
+  "sway": {
+    "ampDeg": 0.5,
+    "periodSec": 7.0
+  },
+  "layers": [
+    {
+      "name": "tassel_left",
+      "file": "small/parts/tassel_left.webp",
+      "x": 461,
+      "y": 260,
+      "z": 10,
+      "pivot": [
+        14,
+        15
+      ],
+      "motion": "pendulum",
+      "params": {
+        "length": 330,
+        "damping": 0.025,
+        "gain": 1.0,
+        "phase": 0.0
+      }
+    },
+    {
+      "name": "tassel_right",
+      "file": "small/parts/tassel_right.webp",
+      "x": 840,
+      "y": 260,
+      "z": 10,
+      "pivot": [
+        50,
+        15
+      ],
+      "motion": "pendulum",
+      "params": {
+        "length": 340,
+        "damping": 0.025,
+        "gain": 1.0,
+        "phase": 1.7
+      }
+    },
+    {
+      "name": "jinbu_strings",
+      "file": "small/parts/jinbu_strings.webp",
+      "x": 745,
+      "y": 810,
+      "z": 12,
+      "pivot": [
+        70,
+        15
+      ],
+      "motion": "pendulum",
+      "params": {
+        "length": 420,
+        "damping": 0.035,
+        "gain": 0.7,
+        "phase": 0.8
+      }
+    },
+    {
+      "name": "shawl_left_top",
+      "file": "small/parts/shawl_left_top.webp",
+      "x": 159,
+      "y": 756,
+      "z": 5,
+      "pivot": [
+        171,
+        4
+      ],
+      "motion": "wave",
+      "params": {
+        "amp": 6,
+        "freq": 0.5,
+        "phase": 0.0,
+        "axis": "y"
+      }
+    },
+    {
+      "name": "shawl_left_mid",
+      "file": "small/parts/shawl_left_mid.webp",
+      "x": 20,
+      "y": 1060,
+      "z": 5,
+      "pivot": [
+        180,
+        40
+      ],
+      "motion": "wave",
+      "params": {
+        "amp": 10,
+        "freq": 0.4,
+        "phase": 1.2,
+        "axis": "y"
+      }
+    },
+    {
+      "name": "shawl_left_low",
+      "file": "small/parts/shawl_left_low.webp",
+      "x": 60,
+      "y": 1480,
+      "z": 5,
+      "pivot": [
+        190,
+        40
+      ],
+      "motion": "wave",
+      "params": {
+        "amp": 14,
+        "freq": 0.33,
+        "phase": 2.4,
+        "axis": "y"
+      }
+    },
+    {
+      "name": "shawl_right_top",
+      "file": "small/parts/shawl_right_top.webp",
+      "x": 950,
+      "y": 720,
+      "z": 5,
+      "pivot": [
+        60,
+        60
+      ],
+      "motion": "wave",
+      "params": {
+        "amp": 6,
+        "freq": 0.5,
+        "phase": 0.6,
+        "axis": "y"
+      }
+    },
+    {
+      "name": "shawl_right_mid",
+      "file": "small/parts/shawl_right_mid.webp",
+      "x": 980,
+      "y": 1080,
+      "z": 5,
+      "pivot": [
+        200,
+        40
+      ],
+      "motion": "wave",
+      "params": {
+        "amp": 10,
+        "freq": 0.4,
+        "phase": 1.9,
+        "axis": "y"
+      }
+    },
+    {
+      "name": "shawl_right_low",
+      "file": "small/parts/shawl_right_low.webp",
+      "x": 950,
+      "y": 1520,
+      "z": 5,
+      "pivot": [
+        200,
+        40
+      ],
+      "motion": "wave",
+      "params": {
+        "amp": 14,
+        "freq": 0.33,
+        "phase": 3.1,
+        "axis": "y"
+      }
+    }
+  ],
+  "actions": {
+    "talk": {
+      "trigger": "dblclick",
+      "durationSec": 2.4,
+      "mouth": {
+        "file": "small/parts/mouth_open.webp",
+        "x": 640,
+        "y": 440,
+        "z": 21,
+        "cycleSec": 0.28,
+        "minOpen": 0.15
+      }
+    },
+    "wave": {
+      "trigger": "dblclick",
+      "durationSec": 2.6,
+      "baseOverride": "small/base_wave.webp",
+      "armSwing": {
+        "deg": 6.0,
+        "cycleSec": 0.5
+      },
+      "note": "uses alternate base with raised arm; whole-body gentle rock"
+    },
+    "walk": {
+      "trigger": "dblclick",
+      "durationSec": 4.0,
+      "speedPxPerSec": 60,
+      "bouncePx": 4.0,
+      "bounceCycleSec": 0.5,
+      "rockDeg": 1.6,
+      "rockCycleSec": 0.5,
+      "direction": "auto"
+    }
+  },
+  "prescaled": true
+}

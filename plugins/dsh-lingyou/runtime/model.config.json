@@ -1,0 +1,23 @@
+﻿{
+  // 模型切换配置：改 "model" 即可切换桌宠模型（改完重启 leanyou 生效；也可用托盘右键「更改模型」或 CLI `model <名>` 直接热切换）。
+  // model 的取值：下面 models 里的键名；也可直接写 model/ 下的子目录名。
+  "model": "LiteXia",
+
+  // 可选：直接指定模型目录（绝对路径或相对本文件的路径）；填写后优先级高于 model。
+  "modelDir": "",
+
+  // 已登记的模型：dir 相对本文件所在目录（或写绝对路径），displayName 用于窗口标题/托盘。
+  "models": {
+    "LiteWean": { "dir": "model/LiteWean", "displayName": "小薇" },
+    "LiteXia":  { "dir": "model/LiteXia",  "displayName": "小霞" }
+  }
+}
+
+
+
+
+
+
+
+
+
