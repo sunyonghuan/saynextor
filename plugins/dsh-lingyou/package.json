@@ -1,8 +1,8 @@
 {
   "name": "dsh-lingyou",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
-  "description": "灵悠（LeanYou）桌面宠物插件：完整内置程序与模型资源，启动时检查/拉起桌宠、播放问候动画，并将 CLI 命令接入为模型工具。",
+  "description": "原生 Windows 桌宠：完整内置独立 CLI 与两套模型，任何能执行命令的 Agent 都能控制；无浏览器或 Electron 套壳，内存占用低，动作扩展只需修改配置。",
   "license": "UNLICENSED",
   "repository": {
     "type": "git",

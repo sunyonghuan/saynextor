@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "灵悠",
-    "description": "灵悠（LeanYou）桌宠插件：完整内置程序和模型，启动时检查并拉起桌宠，已运行时播放问候动画，并把全部 CLI 命令注入上下文供模型调用。"
+    "description": "原生 Windows 桌宠：独立 CLI 与两套模型全部内置，任何能执行命令的 Agent 都可控制。DSH 插件把命令注册为 leanyou 工具；无浏览器或 Electron 套壳，默认软件渲染、内存占用低，动作扩展只需修改配置。"
   }
 }

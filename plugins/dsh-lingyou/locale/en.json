@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "灵悠",
-    "description": "LeanYou desktop pet plugin with the executable and model assets bundled inside. On startup it checks for and launches the pet, plays a greeting when it is already running, and injects the available CLI commands into context."
+    "description": "Native Windows desktop pet with a standalone CLI and two bundled model packs that any agent able to run commands can drive. The DSH plugin exposes its commands as the leanyou tool; no browser or Electron shell, low memory use, and data-configured animation actions."
   }
 }

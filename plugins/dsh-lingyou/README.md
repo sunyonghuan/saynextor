@@ -2,12 +2,20 @@
 
 把灵悠（LeanYou）桌面宠物完整打包进插件，并将 CLI 接入 DeepSeek Harness，作为一个模型可调用的 `leanyou` 工具。仅支持 Windows。
 
+## 亮点
+
+- **任意 Agent 都能接**：`runtime/LeanYou.exe` 是独立 CLI，任何能执行命令的 Agent、脚本或自动化都可以直接调用；DSH 插件只是把它的命令桥接成 `leanyou` 工具。
+- **命令即能力**：模型通过一个 `leanyou` 工具即可完成 `play`、`queue`、`status`、`model`、`move` 等操作，不需要为每个 Agent 重写桌宠接口。
+- **原生桌宠，不是网页套壳**：单文件 NativeAOT 可执行程序，不依赖浏览器、Electron 或 WebView；动作帧为离线透明 WebP，运行时不联网。
+- **内存占用低**：默认软件渲染，本机实测启动后私有内存约 60–70 MB。
+- **动画靠配置扩展**：两套内置模型共 97 个动作条目；动作、帧目录、循环区间、播放方式都在 `animations.json` 中，放帧并修改配置后 `reload` 热重载，不需要改插件代码。
+
 ## 安装
 
 在 DSH 插件市场搜索「灵悠」，或直接安装预构建包：
 
 ```sh
-dsh plugin add -w "https://github.com/sunyonghuan/saynextor/releases/download/dsh-lingyou-v1.0.0/dsh-lingyou-1.0.0.tgz"
+dsh plugin add -w "https://github.com/sunyonghuan/saynextor/releases/download/dsh-lingyou-v1.0.1/dsh-lingyou-1.0.1.tgz"
 ```
 
 ## 随插件打包的内容
